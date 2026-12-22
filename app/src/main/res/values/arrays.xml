@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="test_points">
+        <item>1) 领取成功 ✕ 胶囊</item>
+        <item>2) 领取奖励</item>
+        <item>3) 坚持退出</item>
+        <item>4) 明日无损音质</item>
+    </string-array>
+</resources>

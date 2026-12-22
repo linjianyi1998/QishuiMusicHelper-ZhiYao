@@ -1,0 +1,320 @@
+package com.zhiyao.qishuihelper;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.provider.Settings;
+import android.text.TextUtils;
+import android.view.View;
+import android.widget.Button;
+import android.widget.CheckBox;
+import android.widget.EditText;
+import android.widget.ScrollView;
+import android.widget.Spinner;
+import android.widget.TextView;
+import android.widget.Toast;
+
+/**
+ * 主界面。署名：知遥（ZhiYao）
+ */
+public class MainActivity extends Activity {
+
+    private TextView tvStatus, tvLog;
+    private ScrollView logScroll;
+    private Button btnToggle;
+    private EditText etMaxAds, etWaitSec, etTimeoutSec, etInterval;
+    private CheckBox cbAutoLaunch, cbLossless;
+    private EditText etReadyX, etReadyY, etRewardX, etRewardY;
+    private EditText etExitX, etExitY, etLosslessX, etLosslessY;
+    private Spinner spTestPoint;
+
+    private final Handler handler = new Handler();
+    private final Runnable statusRefresh = new Runnable() {
+        @Override
+        public void run() {
+            refreshStatus();
+            handler.postDelayed(this, 1000);
+        }
+    };
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_main);
+
+        tvStatus = findViewById(R.id.tvStatus);
+        tvLog = findViewById(R.id.tvLog);
+        logScroll = findViewById(R.id.logScroll);
+        btnToggle = findViewById(R.id.btnToggle);
+        etMaxAds = findViewById(R.id.etMaxAds);
+        etWaitSec = findViewById(R.id.etWaitSec);
+        etTimeoutSec = findViewById(R.id.etTimeoutSec);
+        etInterval = findViewById(R.id.etInterval);
+        cbAutoLaunch = findViewById(R.id.cbAutoLaunch);
+        cbLossless = findViewById(R.id.cbLossless);
+        etReadyX = findViewById(R.id.etReadyX);
+        etReadyY = findViewById(R.id.etReadyY);
+        etRewardX = findViewById(R.id.etRewardX);
+        etRewardY = findViewById(R.id.etRewardY);
+        etExitX = findViewById(R.id.etExitX);
+        etExitY = findViewById(R.id.etExitY);
+        etLosslessX = findViewById(R.id.etLosslessX);
+        etLosslessY = findViewById(R.id.etLosslessY);
+        spTestPoint = findViewById(R.id.spTestPoint);
+
+        loadConfig();
+        AppLog.setListener(new AppLog.Listener() {
+            @Override
+            public void onChanged(String text) {
+                tvLog.setText(text);
+                logScroll.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        logScroll.fullScroll(View.FOCUS_DOWN);
+                    }
+                });
+            }
+        });
+
+        btnToggle.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (!isAccessibilityEnabled()) {
+                    Toast.makeText(MainActivity.this, "请先开启无障碍权限", Toast.LENGTH_LONG).show();
+                    openAccessibilitySettings();
+                    return;
+                }
+                if (getLaunchIntent(Config.TARGET_PACKAGE) == null) {
+                    Toast.makeText(MainActivity.this, "未安装汽水音乐（com.luna.music）", Toast.LENGTH_LONG).show();
+                    return;
+                }
+                boolean on = Config.getBoolean(MainActivity.this, Config.KEY_ENABLED, false);
+                if (on) {
+                    QishuiAccessibilityService.requestStop(MainActivity.this);
+                    AppLog.add("用户点击停止（知遥）");
+                } else {
+                    saveConfig(false);
+                    QishuiAccessibilityService.requestStart(MainActivity.this);
+                    AppLog.add("用户点击启动（知遥）");
+                }
+                refreshStatus();
+            }
+        });
+
+        findViewById(R.id.btnAccessibility).setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                openAccessibilitySettings();
+            }
+        });
+
+        findViewById(R.id.btnLaunchTarget).setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Intent i = getLaunchIntent(Config.TARGET_PACKAGE);
+                if (i == null) {
+                    Toast.makeText(MainActivity.this, "未找到汽水音乐", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                startActivity(i);
+                AppLog.add("手动打开汽水音乐");
+            }
+        });
+
+        findViewById(R.id.btnClearLog).setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                AppLog.clear();
+            }
+        });
+
+        findViewById(R.id.btnSave).setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                saveConfig(true);
+                Toast.makeText(MainActivity.this, "设置已保存 · 知遥", Toast.LENGTH_SHORT).show();
+                AppLog.add("配置已保存");
+            }
+        });
+
+        findViewById(R.id.btnReset).setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Config.resetDefaults(MainActivity.this);
+                loadConfig();
+                Toast.makeText(MainActivity.this, "已恢复默认参数与坐标", Toast.LENGTH_SHORT).show();
+                AppLog.add("已恢复默认配置");
+            }
+        });
+
+        findViewById(R.id.btnTestTap).setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                saveConfig(false);
+                final float[] pt = testPointRatio(spTestPoint.getSelectedItemPosition());
+                Toast.makeText(MainActivity.this,
+                        "3 秒后点击 (" + pt[0] + ", " + pt[1] + ")，请切到汽水音乐界面",
+                        Toast.LENGTH_LONG).show();
+                AppLog.add("3 秒后测试点击 (" + pt[0] + ", " + pt[1] + ")");
+                handler.postDelayed(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (!isAccessibilityEnabled()) {
+                            Toast.makeText(MainActivity.this, "无障碍未开启，无法测试点击", Toast.LENGTH_SHORT).show();
+                            return;
+                        }
+                        Intent i = new Intent(MainActivity.this, QishuiAccessibilityService.class);
+                        i.setAction(QishuiAccessibilityService.ACTION_TEST_TAP);
+                        i.putExtra("x", pt[0]);
+                        i.putExtra("y", pt[1]);
+                        startService(i);
+                    }
+                }, 3000);
+            }
+        });
+
+        handler.post(statusRefresh);
+        AppLog.add("汽水音乐免费听助手 v1.0.0 已就绪 · 署名：知遥");
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        refreshStatus();
+    }
+
+    @Override
+    protected void onDestroy() {
+        handler.removeCallbacks(statusRefresh);
+        AppLog.setListener(null);
+        super.onDestroy();
+    }
+
+    private void loadConfig() {
+        etMaxAds.setText(String.valueOf(Config.getInt(this, Config.KEY_MAX_ADS, 20)));
+        etWaitSec.setText(String.valueOf(Config.getInt(this, Config.KEY_WAIT_SEC, 24)));
+        etTimeoutSec.setText(String.valueOf(Config.getInt(this, Config.KEY_TIMEOUT_SEC, 50)));
+        etInterval.setText(String.valueOf(Config.getInt(this, Config.KEY_INTERVAL_MS, 700)));
+        cbAutoLaunch.setChecked(Config.getBoolean(this, Config.KEY_AUTO_LAUNCH, true));
+        cbLossless.setChecked(Config.getBoolean(this, Config.KEY_CLICK_LOSSLESS, false));
+        etReadyX.setText(fmt(Config.getFloat(this, Config.KEY_READY_X, Config.DEF_READY_X)));
+        etReadyY.setText(fmt(Config.getFloat(this, Config.KEY_READY_Y, Config.DEF_READY_Y)));
+        etRewardX.setText(fmt(Config.getFloat(this, Config.KEY_REWARD_X, Config.DEF_REWARD_X)));
+        etRewardY.setText(fmt(Config.getFloat(this, Config.KEY_REWARD_Y, Config.DEF_REWARD_Y)));
+        etExitX.setText(fmt(Config.getFloat(this, Config.KEY_EXIT_X, Config.DEF_EXIT_X)));
+        etExitY.setText(fmt(Config.getFloat(this, Config.KEY_EXIT_Y, Config.DEF_EXIT_Y)));
+        etLosslessX.setText(fmt(Config.getFloat(this, Config.KEY_LOSSLESS_X, Config.DEF_LOSSLESS_X)));
+        etLosslessY.setText(fmt(Config.getFloat(this, Config.KEY_LOSSLESS_Y, Config.DEF_LOSSLESS_Y)));
+    }
+
+    private void saveConfig(boolean toastOnError) {
+        Config.putInt(this, Config.KEY_MAX_ADS, parseInt(etMaxAds, 20, 1, 200));
+        Config.putInt(this, Config.KEY_WAIT_SEC, parseInt(etWaitSec, 24, 5, 120));
+        Config.putInt(this, Config.KEY_TIMEOUT_SEC, parseInt(etTimeoutSec, 50, 10, 180));
+        Config.putInt(this, Config.KEY_INTERVAL_MS, parseInt(etInterval, 700, 200, 3000));
+        Config.putBoolean(this, Config.KEY_AUTO_LAUNCH, cbAutoLaunch.isChecked());
+        Config.putBoolean(this, Config.KEY_CLICK_LOSSLESS, cbLossless.isChecked());
+        Config.putFloat(this, Config.KEY_READY_X, parseFloat(etReadyX, Config.DEF_READY_X));
+        Config.putFloat(this, Config.KEY_READY_Y, parseFloat(etReadyY, Config.DEF_READY_Y));
+        Config.putFloat(this, Config.KEY_REWARD_X, parseFloat(etRewardX, Config.DEF_REWARD_X));
+        Config.putFloat(this, Config.KEY_REWARD_Y, parseFloat(etRewardY, Config.DEF_REWARD_Y));
+        Config.putFloat(this, Config.KEY_EXIT_X, parseFloat(etExitX, Config.DEF_EXIT_X));
+        Config.putFloat(this, Config.KEY_EXIT_Y, parseFloat(etExitY, Config.DEF_EXIT_Y));
+        Config.putFloat(this, Config.KEY_LOSSLESS_X, parseFloat(etLosslessX, Config.DEF_LOSSLESS_X));
+        Config.putFloat(this, Config.KEY_LOSSLESS_Y, parseFloat(etLosslessY, Config.DEF_LOSSLESS_Y));
+        if (toastOnError) loadConfig();
+    }
+
+    private float[] testPointRatio(int index) {
+        switch (index) {
+            case 1:
+                return new float[]{
+                        Config.getFloat(this, Config.KEY_REWARD_X, Config.DEF_REWARD_X),
+                        Config.getFloat(this, Config.KEY_REWARD_Y, Config.DEF_REWARD_Y)};
+            case 2:
+                return new float[]{
+                        Config.getFloat(this, Config.KEY_EXIT_X, Config.DEF_EXIT_X),
+                        Config.getFloat(this, Config.KEY_EXIT_Y, Config.DEF_EXIT_Y)};
+            case 3:
+                return new float[]{
+                        Config.getFloat(this, Config.KEY_LOSSLESS_X, Config.DEF_LOSSLESS_X),
+                        Config.getFloat(this, Config.KEY_LOSSLESS_Y, Config.DEF_LOSSLESS_Y)};
+            default:
+                return new float[]{
+                        Config.getFloat(this, Config.KEY_READY_X, Config.DEF_READY_X),
+                        Config.getFloat(this, Config.KEY_READY_Y, Config.DEF_READY_Y)};
+        }
+    }
+
+    private void refreshStatus() {
+        boolean a11y = isAccessibilityEnabled();
+        boolean target = getLaunchIntent(Config.TARGET_PACKAGE) != null;
+        boolean on = Config.getBoolean(this, Config.KEY_ENABLED, false);
+        String s = "无障碍服务：" + (a11y ? "已开启 ✓" : "未开启 ✗")
+                + "　｜　汽水音乐：" + (target ? "已安装 ✓" : "未安装 ✗")
+                + "　｜　自动领取：" + (on ? "运行中" : "停止");
+        tvStatus.setText(s);
+        btnToggle.setText(on ? "停止自动领取" : "启动自动领取");
+        findViewById(R.id.btnAccessibility).setVisibility(a11y ? View.GONE : View.VISIBLE);
+    }
+
+    private boolean isAccessibilityEnabled() {
+        try {
+            int enabled = Settings.Secure.getInt(getContentResolver(),
+                    Settings.Secure.ACCESSIBILITY_ENABLED, 0);
+            if (enabled != 1) return false;
+            String flat = Settings.Secure.getString(getContentResolver(),
+                    Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+            if (TextUtils.isEmpty(flat)) return false;
+            String name = getPackageName() + "/" + QishuiAccessibilityService.class.getName();
+            String shortName = QishuiAccessibilityService.class.getName();
+            for (String item : flat.split(":")) {
+                if (item.equalsIgnoreCase(name) || item.endsWith("/" + shortName)) return true;
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    private void openAccessibilitySettings() {
+        try {
+            Intent i = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+        } catch (Throwable t) {
+            Toast.makeText(this, "无法打开无障碍设置：" + t.getMessage(), Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private Intent getLaunchIntent(String pkg) {
+        try {
+            return getPackageManager().getLaunchIntentForPackage(pkg);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private static int parseInt(EditText et, int def, int min, int max) {
+        try {
+            int v = Integer.parseInt(et.getText().toString().trim());
+            return Math.max(min, Math.min(max, v));
+        } catch (Exception e) {
+            return def;
+        }
+    }
+
+    private static float parseFloat(EditText et, float def) {
+        try {
+            return Config.clampRatio(Float.parseFloat(et.getText().toString().trim()));
+        } catch (Exception e) {
+            return def;
+        }
+    }
+
+    private static String fmt(float v) {
+        return String.format(java.util.Locale.US, "%.3f", v);
+    }
+}

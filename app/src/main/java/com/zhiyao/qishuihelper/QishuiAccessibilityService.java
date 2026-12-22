@@ -1,0 +1,520 @@
+package com.zhiyao.qishuihelper;
+
+import android.accessibilityservice.AccessibilityService;
+import android.accessibilityservice.GestureDescription;
+import android.app.ActivityManager;
+import android.content.Intent;
+import android.graphics.Path;
+import android.graphics.Rect;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.DisplayMetrics;
+import android.view.accessibility.AccessibilityEvent;
+import android.view.accessibility.AccessibilityNodeInfo;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * 汽水音乐看广告领「免费听」辅助服务。
+ *
+ * 设计参考（开源）：
+ *  - lc168955-stack/qishui-AutoJs6-assistant：目标包名、Activity 名称、两段式领取、比例坐标、墙钟计时
+ *  - yangmiemie579/fuckqishuishui-miemie：福利入口与循环任务流拆分
+ *  - gkd-kit/gkd、LGH1996/TapClick：控件优先 + 坐标兜底、按包名限定作用范围
+ *
+ * 策略：控件节点优先；广告页为 SurfaceView 无控件时，用比例坐标手势兜底。
+ * 署名：知遥（ZhiYao）
+ */
+public class QishuiAccessibilityService extends AccessibilityService {
+
+    private static final int S_IDLE = 0;
+    private static final int S_LAUNCH = 1;
+    private static final int S_ENTRY = 2;
+    private static final int S_AD = 3;
+    private static final int S_CLAIM = 4;
+    private static final int S_DONE = 5;
+
+    private static final String[] KW_SKIP = {"跳过", "skip"};
+    private static final String[] KW_READY = {"领取成功", "可领取奖励", "已可领取", "点击领取奖励"};
+    private static final String[] KW_REWARD = {"领取奖励", "立即领取", "领取时长", "领取免费听", "免费领取"};
+    private static final String[] KW_ENTRY = {"免费听", "看广告", "领时长", "福利中心", "免费领VIP", "免费听VIP", "免费会员"};
+    private static final String[] KW_LOSSLESS = {"明日无损", "无损音质", "享明日无损"};
+    private static final String[] KW_EXIT = {"坚持退出", "暂不领取", "下次再说", "残忍拒绝"};
+
+    private static final Pattern COUNTDOWN = Pattern.compile("(\\d+)\\s*秒后可领取");
+
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Runnable tick = new Runnable() {
+        @Override
+        public void run() {
+            try {
+                onTick();
+            } finally {
+                handler.postDelayed(this, 500);
+            }
+        }
+    };
+
+    private volatile boolean busy = false;
+    private volatile boolean claiming = false;
+    private volatile int state = S_IDLE;
+    private volatile int adsDone = 0;
+    private volatile int failStreak = 0;
+    private volatile String lastPackage = "";
+    private volatile String lastActivity = "";
+    private volatile long adStartAt = 0L;
+    private volatile long readyAt = 0L;
+    private volatile long lastActionAt = 0L;
+    private volatile long lastLaunchAt = 0L;
+    private volatile long lastProgressAt = 0L;
+    private volatile long lastLogAt = 0L;
+    private volatile long lastScanAt = 0L;
+
+    public static final String ACTION_TEST_TAP = "com.zhiyao.qishuihelper.TEST_TAP";
+
+    @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent != null && ACTION_TEST_TAP.equals(intent.getAction())) {
+            float x = intent.getFloatExtra("x", 0.5f);
+            float y = intent.getFloatExtra("y", 0.5f);
+            tapRatio(x, y, "测试点击");
+        }
+        return START_STICKY;
+    }
+
+    @Override
+    protected void onServiceConnected() {
+        super.onServiceConnected();
+        AppLog.add("无障碍服务已连接 · 署名：知遥（ZhiYao）");
+        handler.removeCallbacks(tick);
+        handler.postDelayed(tick, 600);
+        if (Config.getBoolean(this, Config.KEY_ENABLED, false)) {
+            startRun();
+        } else {
+            AppLog.add("待命：在应用主界面点「启动自动领取」开始");
+        }
+    }
+
+    @Override
+    public boolean onUnbind(Intent intent) {
+        handler.removeCallbacks(tick);
+        handler.removeCallbacksAndMessages(null);
+        AppLog.add("无障碍服务已断开（系统回收或用户在设置中关闭）");
+        return super.onUnbind(intent);
+    }
+
+    @Override
+    public void onAccessibilityEvent(AccessibilityEvent event) {
+        if (event == null) return;
+        if (event.getPackageName() != null) lastPackage = event.getPackageName().toString();
+        if (!Config.TARGET_PACKAGE.equals(lastPackage)) return;
+        if (event.getClassName() != null) lastActivity = event.getClassName().toString();
+        if (!Config.getBoolean(this, Config.KEY_ENABLED, false)) return;
+
+        int type = event.getEventType();
+        long now = System.currentTimeMillis();
+        boolean important = type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED;
+        if (!important && now - lastScanAt < 260) return;
+        lastScanAt = now;
+        process(now);
+    }
+
+    @Override
+    public void onInterrupt() {
+        AppLog.add("无障碍服务被中断");
+    }
+
+    /** 由 MainActivity 调用（通过 SharedPreferences 变更 + 事件触发） */
+    public static void requestStart(android.content.Context context) {
+        Config.putBoolean(context, Config.KEY_ENABLED, true);
+    }
+
+    public static void requestStop(android.content.Context context) {
+        Config.putBoolean(context, Config.KEY_ENABLED, false);
+    }
+
+    private void startRun() {
+        adsDone = 0;
+        failStreak = 0;
+        claiming = false;
+        state = S_LAUNCH;
+        lastProgressAt = System.currentTimeMillis();
+        readyAt = 0L;
+        adStartAt = 0L;
+        AppLog.add("=== 启动自动领取（最多 "
+                + Config.getInt(this, Config.KEY_MAX_ADS, 20) + " 支广告）===");
+        ensureTargetForeground(true);
+    }
+
+    private void stopRun(String reason) {
+        state = S_IDLE;
+        claiming = false;
+        Config.putBoolean(this, Config.KEY_ENABLED, false);
+        AppLog.add("已停止：" + reason + "（本次完成 " + adsDone + " 支）");
+    }
+
+    private void ensureTargetForeground(boolean force) {
+        long now = System.currentTimeMillis();
+        if (!force && now - lastLaunchAt < 8000) return;
+        if (Config.TARGET_PACKAGE.equals(lastPackage) && !force) return;
+        if (!Config.getBoolean(this, Config.KEY_AUTO_LAUNCH, true)) return;
+        lastLaunchAt = now;
+        try {
+            Intent i = getPackageManager().getLaunchIntentForPackage(Config.TARGET_PACKAGE);
+            if (i != null) {
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+                startActivity(i);
+                AppLog.add("拉起汽水音乐 " + Config.TARGET_PACKAGE);
+            } else {
+                AppLog.add("未检测到汽水音乐，请先安装应用");
+            }
+        } catch (Throwable t) {
+            AppLog.add("拉起失败：" + t.getMessage());
+        }
+    }
+
+    private void onTick() {
+        if (!Config.getBoolean(this, Config.KEY_ENABLED, false)) {
+            if (state != S_IDLE) stopRun("开关已关闭");
+            return;
+        }
+        if (state == S_IDLE) {
+            startRun();
+            return;
+        }
+        long now = System.currentTimeMillis();
+        if (state == S_LAUNCH && now - lastLaunchAt > 5000) {
+            ensureTargetForeground(false);
+        }
+        process(now);
+    }
+
+    private static final class Scan {
+        AccessibilityNodeInfo skip, ready, reward, entry, lossless, exit;
+        int countdownSec = -1;
+        int nodeCount = 0;
+    }
+
+    private void process(long now) {
+        if (busy) return;
+        busy = true;
+        try {
+            AccessibilityNodeInfo root = getRootInActiveWindow();
+            Scan s = new Scan();
+            if (root != null) {
+                collect(root, s, 0);
+            }
+            if (s.nodeCount == 0) {
+                // 广告页常见无控件情况：靠状态机与墙钟计时推进
+                handleAdByClock(now, s);
+                return;
+            }
+
+            // 1) 挽留弹窗（退出确认）
+            if (s.exit != null && (state == S_CLAIM || state == S_AD)) {
+                if (now - lastActionAt > 600) {
+                    clickNode(s.exit, "坚持退出");
+                    lastActionAt = now;
+                    state = S_ENTRY;
+                    lastProgressAt = now;
+                }
+                return;
+            }
+
+            // 2) 开屏广告跳过
+            if (s.skip != null && (state == S_LAUNCH || state == S_ENTRY)) {
+                if (now - lastActionAt > 600) {
+                    clickNode(s.skip, "跳过开屏广告");
+                    lastActionAt = now;
+                    lastProgressAt = now;
+                }
+                return;
+            }
+
+            // 3) 广告等待 / 领取阶段
+            if (state == S_AD || state == S_CLAIM) {
+                if (s.ready != null || s.countdownSec == 0) {
+                    doClaim(now, s.ready != null ? "识别到「领取成功」" : "倒计时归零");
+                    return;
+                }
+                if (s.reward != null && state == S_AD && elapsed(now) >= minWait()) {
+                    clickNode(s.reward, "领取奖励");
+                    state = S_CLAIM;
+                    lastActionAt = now;
+                    lastProgressAt = now;
+                    return;
+                }
+                handleAdByClock(now, s);
+                return;
+            }
+
+            // 4) 主界面 / 活动弹窗阶段
+            if (s.lossless != null && Config.getBoolean(this, Config.KEY_CLICK_LOSSLESS, false)) {
+                if (now - lastActionAt > 700) {
+                    clickNode(s.lossless, "看视频享明日无损音质");
+                    enterAd(now, "无损音质入口");
+                    return;
+                }
+            }
+            if (s.reward != null) {
+                if (now - lastActionAt > 700) {
+                    clickNode(s.reward, "领取奖励入口");
+                    enterAd(now, "奖励入口");
+                    return;
+                }
+            }
+            if (s.entry != null) {
+                if (adsDone >= maxAds()) {
+                    stopRun("已达到设定上限 " + maxAds() + " 支");
+                    return;
+                }
+                if (now - lastActionAt > 700) {
+                    String label = textOf(s.entry);
+                    clickNode(s.entry, "免费听入口「" + label + "」");
+                    enterAd(now, label);
+                    return;
+                }
+            }
+            if (isAdActivity() && state == S_LAUNCH) {
+                enterAd(now, "检测到广告页");
+                return;
+            }
+            if (now - lastProgressAt > 25000) {
+                failStreak++;
+                AppLog.add("未找到领取入口，重试 " + failStreak + "/3");
+                lastProgressAt = now;
+                ensureTargetForeground(true);
+                if (failStreak >= 3) stopRun("连续 3 次无法进入领取流程，请检查版本/坐标");
+            }
+        } finally {
+            busy = false;
+        }
+    }
+
+    private void handleAdByClock(long now, Scan s) {
+        if (state != S_AD && state != S_CLAIM) return;
+        long elapsed = elapsed(now);
+        if (s != null && s.ready != null) {
+            doClaim(now, "识别到「领取成功」");
+            return;
+        }
+        if (s != null && s.countdownSec == 0) {
+            doClaim(now, "倒计时归零");
+            return;
+        }
+        if (readyAt > 0 && now >= readyAt && elapsed >= minWait() * 1000L / 2) {
+            doClaim(now, "倒计时节点预计就绪");
+            return;
+        }
+        if (elapsed >= timeoutSec() * 1000L) {
+            doClaim(now, "等待 " + timeoutSec() + "s 兜底点击");
+            return;
+        }
+        if (state == S_CLAIM && now - lastActionAt > 3500) {
+            // 领取后仍在广告页：可能是连续下一支广告
+            if (isAdActivity()) {
+                state = S_AD;
+                adStartAt = now;
+                readyAt = 0L;
+                AppLog.add("检测到连续广告，继续等待下一支");
+            }
+        } else if (now - lastLogAt > 5000) {
+            lastLogAt = now;
+            AppLog.add("广告等待中 " + (elapsed / 1000) + "s / 最短 " + minWait() + "s");
+        }
+    }
+
+    private void enterAd(long now, String from) {
+        state = S_AD;
+        adStartAt = now;
+        readyAt = 0L;
+        claiming = false;
+        lastActionAt = now;
+        lastProgressAt = now;
+        AppLog.add("进入广告流程（" + from + "）");
+    }
+
+    private void doClaim(long now, String reason) {
+        if (claiming) return;
+        claiming = true;
+        lastActionAt = now;
+        lastProgressAt = now;
+        AppLog.add("尝试领取：" + reason);
+        tapRatio(Config.getFloat(this, Config.KEY_READY_X, Config.DEF_READY_X),
+                Config.getFloat(this, Config.KEY_READY_Y, Config.DEF_READY_Y), "领取成功胶囊");
+
+        final long interval = intervalMs();
+        handler.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (!Config.getBoolean(QishuiAccessibilityService.this, Config.KEY_ENABLED, false)) return;
+                tapRatio(Config.getFloat(QishuiAccessibilityService.this, Config.KEY_REWARD_X, Config.DEF_REWARD_X),
+                        Config.getFloat(QishuiAccessibilityService.this, Config.KEY_REWARD_Y, Config.DEF_REWARD_Y),
+                        "领取奖励");
+            }
+        }, interval);
+
+        handler.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (!Config.getBoolean(QishuiAccessibilityService.this, Config.KEY_ENABLED, false)) return;
+                state = S_CLAIM;
+                lastActionAt = System.currentTimeMillis();
+                lastProgressAt = System.currentTimeMillis();
+                adsDone++;
+                AppLog.add("已执行领取动作，累计 " + adsDone + " / " + maxAds());
+                if (adsDone >= maxAds()) {
+                    handler.postDelayed(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (state == S_CLAIM || state == S_AD) {
+                                stopRun("已达设定上限 " + maxAds() + " 支");
+                            }
+                        }
+                    }, 2000);
+                }
+            }
+        }, interval + 2200);
+    }
+
+    private void collect(AccessibilityNodeInfo node, Scan s, int depth) {
+        if (node == null || depth > 28 || s.nodeCount > 320) return;
+        s.nodeCount++;
+        String text = textOf(node);
+        if (text.length() > 0) {
+            if (containsAny(text, KW_SKIP)) s.skip = pick(s.skip, node);
+            if (containsAny(text, KW_READY)) s.ready = pick(s.ready, node);
+            if (containsAny(text, KW_REWARD)) s.reward = pick(s.reward, node);
+            if (containsAny(text, KW_ENTRY)) s.entry = pick(s.entry, node);
+            if (containsAny(text, KW_LOSSLESS)) s.lossless = pick(s.lossless, node);
+            if (containsAny(text, KW_EXIT)) s.exit = pick(s.exit, node);
+            Matcher m = COUNTDOWN.matcher(text);
+            if (m.find()) {
+                try {
+                    int sec = Integer.parseInt(m.group(1));
+                    s.countdownSec = sec;
+                    if (state == S_AD && sec > 0) {
+                        long eta = System.currentTimeMillis() + sec * 1000L + 400L;
+                        if (readyAt == 0 || eta < readyAt) {
+                            readyAt = eta;
+                            AppLog.add("识别到倒计时：" + sec + " 秒后就绪");
+                        }
+                    }
+                } catch (NumberFormatException ignored) {
+                }
+            }
+        }
+        int count = node.getChildCount();
+        for (int i = 0; i < count; i++) {
+            AccessibilityNodeInfo child = node.getChild(i);
+            if (child != null) collect(child, s, depth + 1);
+        }
+    }
+
+    /** 优先挑短文本且可点击的节点（避免命中包含按钮文案的大容器） */
+    private AccessibilityNodeInfo pick(AccessibilityNodeInfo old, AccessibilityNodeInfo candidate) {
+        if (old == null) return candidate;
+        if (candidate == null) return old;
+        int oldLen = textOf(old).length();
+        int newLen = textOf(candidate).length();
+        if (candidate.isClickable() && !old.isClickable()) return candidate;
+        if (old.isClickable() && !candidate.isClickable()) return old;
+        return newLen < oldLen ? candidate : old;
+    }
+
+    private static String textOf(AccessibilityNodeInfo n) {
+        if (n == null) return "";
+        CharSequence t = n.getText();
+        if (t == null || t.length() == 0) t = n.getContentDescription();
+        return t == null ? "" : t.toString().trim();
+    }
+
+    private static boolean containsAny(String text, String[] keywords) {
+        String lower = text.toLowerCase(java.util.Locale.ROOT);
+        for (String k : keywords) {
+            if (lower.contains(k.toLowerCase(java.util.Locale.ROOT))) return true;
+        }
+        return false;
+    }
+
+    private boolean clickNode(AccessibilityNodeInfo node, String tag) {
+        if (node == null) return false;
+        AccessibilityNodeInfo cur = node;
+        for (int i = 0; i < 6 && cur != null; i++) {
+            if (cur.isClickable() && cur.isEnabled()) {
+                boolean ok = cur.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+                if (ok) {
+                    AppLog.add("点击控件：" + tag);
+                    return true;
+                }
+            }
+            cur = cur.getParent();
+        }
+        Rect r = new Rect();
+        node.getBoundsInScreen(r);
+        if (!r.isEmpty() && r.width() > 4 && r.height() > 4) {
+            tapPixel(r.centerX(), r.centerY(), tag + "（坐标兜底）");
+            return true;
+        }
+        AppLog.add("点击失败（不可点击）：" + tag);
+        return false;
+    }
+
+    private void tapRatio(float rx, float ry, String tag) {
+        DisplayMetrics dm = getResources().getDisplayMetrics();
+        int x = (int) (dm.widthPixels * Config.clampRatio(rx));
+        int y = (int) (dm.heightPixels * Config.clampRatio(ry));
+        tapPixel(x, y, tag);
+    }
+
+    private void tapPixel(final int x, final int y, final String tag) {
+        Path path = new Path();
+        path.moveTo(x, y);
+        GestureDescription.StrokeDescription stroke =
+                new GestureDescription.StrokeDescription(path, 0, 60);
+        GestureDescription desc = new GestureDescription.Builder().addStroke(stroke).build();
+        boolean ok = dispatchGesture(desc, new GestureResultCallback() {
+            @Override
+            public void onCompleted(GestureDescription gestureDescription) {
+                AppLog.add("手势点击 " + tag + " (" + x + "," + y + ")");
+            }
+
+            @Override
+            public void onCancelled(GestureDescription gestureDescription) {
+                AppLog.add("手势点击被取消：" + tag);
+            }
+        }, null);
+        if (!ok) {
+            AppLog.add("手势派发失败：" + tag + "（请检查无障碍「允许模拟点击」）");
+        }
+    }
+
+    private boolean isAdActivity() {
+        String a = lastActivity == null ? "" : lastActivity.toLowerCase(java.util.Locale.ROOT);
+        return a.contains("excitingvideo") || a.contains("rewardvideo") || a.contains("adactivity");
+    }
+
+    private long elapsed(long now) {
+        return adStartAt == 0 ? 0 : now - adStartAt;
+    }
+
+    private int minWait() {
+        return Math.max(5, Config.getInt(this, Config.KEY_WAIT_SEC, 24));
+    }
+
+    private int timeoutSec() {
+        int t = Config.getInt(this, Config.KEY_TIMEOUT_SEC, 50);
+        return Math.max(minWait() + 3, t);
+    }
+
+    private int maxAds() {
+        return Math.max(1, Config.getInt(this, Config.KEY_MAX_ADS, 20));
+    }
+
+    private long intervalMs() {
+        return Math.max(200, Math.min(3000, Config.getInt(this, Config.KEY_INTERVAL_MS, 700)));
+    }
+}

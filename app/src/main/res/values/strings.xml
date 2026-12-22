@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">汽水音乐助手 · 知遥</string>
+    <string name="accessibility_service_label">汽水音乐自动领取（知遥）</string>
+    <string name="accessibility_service_desc">由知遥编写的开源无障碍辅助服务：仅在汽水音乐（com.luna.music）内识别「免费听 / 看广告 / 领取奖励」等界面元素并模拟点击，用于自动完成看广告领取免费听权益。不联网、不读取或上传任何账号与隐私数据。</string>
+</resources>
