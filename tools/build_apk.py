@@ -33,6 +33,8 @@ BT = os.path.join(SDK, "build-tools", BT_VER)
 ANDROID_JAR = os.path.join(SDK, "platforms", PLATFORM, "android.jar")
 APK_NAME = "QishuiMusicHelper-v1.0.0-ZhiYao.apk"
 FINAL_APK = os.path.join(DIST, APK_NAME)
+# 固定本地签名证书（不入库），保证后续重建仍可覆盖安装
+KEYSTORE = os.path.join(ROOT, "tools", "zhiyao-release.jks")
 STOREPASS = "zhiyao123"
 ALIAS = "zhiyao"
 
@@ -84,7 +86,7 @@ def main():
     unsigned = os.path.join(build, "unsigned.apk")
     aligned = os.path.join(build, "aligned.apk")
     staged_apk = os.path.join(build, "final.apk")
-    keystore = os.path.join(build, "zhiyao-release.jks")
+    keystore = KEYSTORE
 
     # 1) 编译资源
     run([aapt2, "compile", "--dir", os.path.join(staged_app, "res"), "-o", flata], "aapt2 compile", stage)
@@ -127,11 +129,12 @@ def main():
     # 6) 对齐
     run([zipalign, "-f", "-p", "4", unsigned, aligned], "zipalign", stage)
 
-    # 7) 签名密钥
-    run([keytool, "-genkeypair", "-v", "-keystore", keystore,
-         "-storepass", STOREPASS, "-keypass", STOREPASS,
-         "-alias", ALIAS, "-keyalg", "RSA", "-keysize", "2048", "-validity", "10000",
-         "-dname", "CN=ZhiYao, OU=ZhiYao, O=ZhiYao, L=China, ST=China, C=CN"], "keytool 生成签名证书", stage)
+    # 7) 签名密钥（已存在则复用，保证覆盖安装签名一致）
+    if not os.path.exists(keystore):
+        run([keytool, "-genkeypair", "-v", "-keystore", keystore,
+             "-storepass", STOREPASS, "-keypass", STOREPASS,
+             "-alias", ALIAS, "-keyalg", "RSA", "-keysize", "2048", "-validity", "10000",
+             "-dname", "CN=ZhiYao, OU=ZhiYao, O=ZhiYao, L=China, ST=China, C=CN"], "keytool 生成签名证书", stage)
 
     # 8) 签名
     run([apksigner, "sign", "--ks", keystore, "--ks-key-alias", ALIAS,

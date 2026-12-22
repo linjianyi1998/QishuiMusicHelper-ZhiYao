@@ -126,7 +126,9 @@
                 <EditText
                     android:id="@+id/etMaxAds"
                     android:layout_width="90dp"
-                    android:layout_height="40dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="46dp"
+                    android:gravity="center_vertical"
                     android:inputType="number"
                     android:text="20"
                     android:textSize="14sp" />
@@ -148,7 +150,9 @@
                 <EditText
                     android:id="@+id/etWaitSec"
                     android:layout_width="90dp"
-                    android:layout_height="40dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="46dp"
+                    android:gravity="center_vertical"
                     android:inputType="number"
                     android:text="24"
                     android:textSize="14sp" />
@@ -170,7 +174,9 @@
                 <EditText
                     android:id="@+id/etTimeoutSec"
                     android:layout_width="90dp"
-                    android:layout_height="40dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="46dp"
+                    android:gravity="center_vertical"
                     android:inputType="number"
                     android:text="50"
                     android:textSize="14sp" />
@@ -192,7 +198,9 @@
                 <EditText
                     android:id="@+id/etInterval"
                     android:layout_width="90dp"
-                    android:layout_height="40dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="46dp"
+                    android:gravity="center_vertical"
                     android:inputType="number"
                     android:text="700"
                     android:textSize="14sp" />
@@ -269,8 +277,8 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal">
-                <EditText android:id="@+id/etReadyX" android:layout_width="0dp" android:layout_height="38dp" android:layout_weight="1" android:inputType="numberDecimal" android:text="0.924" />
-                <EditText android:id="@+id/etReadyY" android:layout_width="0dp" android:layout_height="38dp" android:layout_marginLeft="8dp" android:layout_weight="1" android:inputType="numberDecimal" android:text="0.073" />
+                <EditText android:id="@+id/etReadyX" android:layout_width="0dp" android:layout_height="wrap_content" android:minHeight="46dp" android:gravity="center_vertical" android:layout_weight="1" android:inputType="numberDecimal" android:text="0.924" />
+                <EditText android:id="@+id/etReadyY" android:layout_width="0dp" android:layout_height="wrap_content" android:minHeight="46dp" android:gravity="center_vertical" android:layout_marginLeft="8dp" android:layout_weight="1" android:inputType="numberDecimal" android:text="0.073" />
             </LinearLayout>
 
             <!-- 领取奖励 -->
@@ -285,8 +293,8 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal">
-                <EditText android:id="@+id/etRewardX" android:layout_width="0dp" android:layout_height="38dp" android:layout_weight="1" android:inputType="numberDecimal" android:text="0.500" />
-                <EditText android:id="@+id/etRewardY" android:layout_width="0dp" android:layout_height="38dp" android:layout_marginLeft="8dp" android:layout_weight="1" android:inputType="numberDecimal" android:text="0.552" />
+                <EditText android:id="@+id/etRewardX" android:layout_width="0dp" android:layout_height="wrap_content" android:minHeight="46dp" android:gravity="center_vertical" android:layout_weight="1" android:inputType="numberDecimal" android:text="0.500" />
+                <EditText android:id="@+id/etRewardY" android:layout_width="0dp" android:layout_height="wrap_content" android:minHeight="46dp" android:gravity="center_vertical" android:layout_marginLeft="8dp" android:layout_weight="1" android:inputType="numberDecimal" android:text="0.552" />
             </LinearLayout>
 
             <!-- 坚持退出 -->
@@ -301,8 +309,8 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal">
-                <EditText android:id="@+id/etExitX" android:layout_width="0dp" android:layout_height="38dp" android:layout_weight="1" android:inputType="numberDecimal" android:text="0.500" />
-                <EditText android:id="@+id/etExitY" android:layout_width="0dp" android:layout_height="38dp" android:layout_marginLeft="8dp" android:layout_weight="1" android:inputType="numberDecimal" android:text="0.613" />
+                <EditText android:id="@+id/etExitX" android:layout_width="0dp" android:layout_height="wrap_content" android:minHeight="46dp" android:gravity="center_vertical" android:layout_weight="1" android:inputType="numberDecimal" android:text="0.500" />
+                <EditText android:id="@+id/etExitY" android:layout_width="0dp" android:layout_height="wrap_content" android:minHeight="46dp" android:gravity="center_vertical" android:layout_marginLeft="8dp" android:layout_weight="1" android:inputType="numberDecimal" android:text="0.613" />
             </LinearLayout>
 
             <!-- 无损入口 -->
@@ -317,8 +325,8 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal">
-                <EditText android:id="@+id/etLosslessX" android:layout_width="0dp" android:layout_height="38dp" android:layout_weight="1" android:inputType="numberDecimal" android:text="0.500" />
-                <EditText android:id="@+id/etLosslessY" android:layout_width="0dp" android:layout_height="38dp" android:layout_marginLeft="8dp" android:layout_weight="1" android:inputType="numberDecimal" android:text="0.935" />
+                <EditText android:id="@+id/etLosslessX" android:layout_width="0dp" android:layout_height="wrap_content" android:minHeight="46dp" android:gravity="center_vertical" android:layout_weight="1" android:inputType="numberDecimal" android:text="0.500" />
+                <EditText android:id="@+id/etLosslessY" android:layout_width="0dp" android:layout_height="wrap_content" android:minHeight="46dp" android:gravity="center_vertical" android:layout_marginLeft="8dp" android:layout_weight="1" android:inputType="numberDecimal" android:text="0.935" />
             </LinearLayout>
 
             <LinearLayout
