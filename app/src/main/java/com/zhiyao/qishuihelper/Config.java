@@ -38,6 +38,7 @@ public final class Config {
     public static final String KEY_POPUP_Y = "popup_y";
     public static final String KEY_FREE_X = "free_x";
     public static final String KEY_FREE_Y = "free_y";
+    public static final String KEY_EXP_CAPTURE = "exp_capture";
 
     // 参考 qishui-AutoJs6-assistant 在 1260x2800 上标定的比例坐标
     public static final float DEF_READY_X = 0.924f;

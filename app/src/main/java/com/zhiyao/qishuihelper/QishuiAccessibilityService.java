@@ -278,6 +278,18 @@ public class QishuiAccessibilityService extends AccessibilityService {
             AccessibilityNodeInfo root = getRootInActiveWindow();
             Scan s = new Scan();
             if (root != null) collect(root, s, 0);
+            // 广告胶囊常渲染在独立悬浮窗口，遍历全部窗口补足检测（无需截屏权限）
+            java.util.List<android.view.accessibility.AccessibilityWindowInfo> wins = getWindows();
+            if (wins != null) {
+                for (android.view.accessibility.AccessibilityWindowInfo w : wins) {
+                    if (w == null || w.getType() == android.view.accessibility.AccessibilityWindowInfo.TYPE_INPUT_METHOD) continue;
+                    AccessibilityNodeInfo wr = w.getRoot();
+                    if (wr != null) {
+                        collect(wr, s, 0);
+                        wr.recycle();
+                    }
+                }
+            }
             // 包名安全锁：开源脚本共识——非汽水音乐前台不做任何坐标点击
             if (!Config.TARGET_PACKAGE.equals(lastPackage)) {
                 if (state != S_LAUNCH && state != S_IDLE) {

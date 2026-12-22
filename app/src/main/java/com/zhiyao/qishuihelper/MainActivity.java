@@ -35,6 +35,7 @@ public class MainActivity extends Activity {
     private CheckBox cbAutoLaunch, cbLossless;
     private EditText etReadyX, etReadyY, etRewardX, etRewardY;
     private EditText etExitX, etExitY, etLosslessX, etLosslessY, etPopupX, etPopupY, etFreeX, etFreeY;
+    private CheckBox cbExpCapture;
     private Spinner spTestPoint;
 
     private static final int REQ_CAPTURE = 1001;
@@ -84,6 +85,8 @@ public class MainActivity extends Activity {
         etPopupY = findViewById(R.id.etPopupY);
         etFreeX = findViewById(R.id.etFreeX);
         etFreeY = findViewById(R.id.etFreeY);
+        cbExpCapture = findViewById(R.id.cbExpCapture);
+        cbExpCapture.setChecked(Config.getBoolean(this, Config.KEY_EXP_CAPTURE, false));
         spTestPoint = findViewById(R.id.spTestPoint);
 
         loadConfig();
@@ -200,7 +203,17 @@ public class MainActivity extends Activity {
                         return;
                     }
                     try {
-                        startActivityForResult(mpm.createScreenCaptureIntent(), REQ_CAPTURE);
+                        new android.app.AlertDialog.Builder(MainActivity.this)
+                                .setTitle("实验性实时检测")
+                                .setMessage("在 MIUI/HyperOS 上，系统截屏授权可能关闭「无障碍」总开关，导致悬浮窗消失、自动领取停止。若出现该情况，请在「开启无障碍权限」里重新打开总开关。是否继续？")
+                                .setNegativeButton("取消", null)
+                                .setPositiveButton("继续授权", new android.content.DialogInterface.OnClickListener() {
+                                    @Override
+                                    public void onClick(android.content.DialogInterface d, int which) {
+                                        startActivityForResult(mpm.createScreenCaptureIntent(), REQ_CAPTURE);
+                                    }
+                                })
+                                .show();
                     } catch (Throwable t) {
                         Toast.makeText(MainActivity.this, "无法申请截屏：" + t.getMessage(), Toast.LENGTH_LONG).show();
                     }
@@ -348,6 +361,7 @@ public class MainActivity extends Activity {
         Config.putFloat(this, Config.KEY_POPUP_Y, parseFloat(etPopupY, Config.DEF_POPUP_Y));
         Config.putFloat(this, Config.KEY_FREE_X, parseFloat(etFreeX, Config.DEF_FREE_X));
         Config.putFloat(this, Config.KEY_FREE_Y, parseFloat(etFreeY, Config.DEF_FREE_Y));
+        Config.putBoolean(this, Config.KEY_EXP_CAPTURE, cbExpCapture.isChecked());
         if (toastOnError) loadConfig();
     }
 
@@ -392,9 +406,11 @@ public class MainActivity extends Activity {
         boolean overlayOk = canDrawOverlay();
         findViewById(R.id.btnOverlayPerm).setVisibility(overlayOk ? View.GONE : View.VISIBLE);
         Button btnCapture = findViewById(R.id.btnCapture);
+        btnCapture.setVisibility(Config.getBoolean(this, Config.KEY_EXP_CAPTURE, false)
+                ? View.VISIBLE : View.GONE);
         btnCapture.setText(ScreenDetector.isRunning()
                 ? "关闭实时检测（" + ScreenDetector.statusText() + "）"
-                : "开启实时检测（领取成功出现即点）");
+                : "开启实时检测（实验性）");
     }
 
     private boolean isAccessibilityEnabled() {
