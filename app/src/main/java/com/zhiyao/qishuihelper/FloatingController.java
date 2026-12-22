@@ -85,7 +85,9 @@ public class FloatingController {
                 public void onClick(View v) {
                     Intent i = service.getPackageManager().getLaunchIntentForPackage(Config.TARGET_PACKAGE);
                     if (i != null) {
-                        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                                | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
+                                | Intent.FLAG_ACTIVITY_SINGLE_TOP);
                         service.startActivity(i);
                         AppLog.add("悬浮窗：打开汽水音乐");
                     } else {
@@ -109,7 +111,8 @@ public class FloatingController {
                     WindowManager.LayoutParams.WRAP_CONTENT,
                     WindowManager.LayoutParams.WRAP_CONTENT,
                     type,
-                    WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                            | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
                             | WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
                     PixelFormat.TRANSLUCENT);
             lp.gravity = Gravity.TOP | Gravity.START;

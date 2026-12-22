@@ -447,6 +447,12 @@
                 <EditText android:id="@+id/etLosslessY" android:layout_width="0dp" android:layout_height="wrap_content" android:minHeight="42dp" android:background="@drawable/bg_field" android:gravity="center_vertical" android:layout_marginLeft="8dp" android:layout_weight="1" android:inputType="numberDecimal" android:text="0.935" android:textSize="14sp" />
             </LinearLayout>
 
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="5)「去看视频」（免费听弹窗）" android:textColor="@color/text_main" android:textSize="12sp" android:textStyle="bold" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:orientation="horizontal">
+                <EditText android:id="@+id/etPopupX" android:layout_width="0dp" android:layout_height="wrap_content" android:minHeight="42dp" android:background="@drawable/bg_field" android:gravity="center_vertical" android:layout_weight="1" android:inputType="numberDecimal" android:text="0.500" android:textSize="14sp" />
+                <EditText android:id="@+id/etPopupY" android:layout_width="0dp" android:layout_height="wrap_content" android:minHeight="42dp" android:background="@drawable/bg_field" android:gravity="center_vertical" android:layout_marginLeft="8dp" android:layout_weight="1" android:inputType="numberDecimal" android:text="0.896" android:textSize="14sp" />
+            </LinearLayout>
+
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:orientation="horizontal">
                 <Spinner
                     android:id="@+id/spTestPoint"

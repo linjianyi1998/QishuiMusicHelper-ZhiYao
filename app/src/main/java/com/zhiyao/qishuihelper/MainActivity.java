@@ -33,7 +33,7 @@ public class MainActivity extends Activity {
     private EditText etMaxAds, etWaitSec, etTimeoutSec, etInterval;
     private CheckBox cbAutoLaunch, cbLossless;
     private EditText etReadyX, etReadyY, etRewardX, etRewardY;
-    private EditText etExitX, etExitY, etLosslessX, etLosslessY;
+    private EditText etExitX, etExitY, etLosslessX, etLosslessY, etPopupX, etPopupY;
     private Spinner spTestPoint;
 
     private boolean lastOverlayGranted = false;
@@ -78,6 +78,8 @@ public class MainActivity extends Activity {
         etExitY = findViewById(R.id.etExitY);
         etLosslessX = findViewById(R.id.etLosslessX);
         etLosslessY = findViewById(R.id.etLosslessY);
+        etPopupX = findViewById(R.id.etPopupX);
+        etPopupY = findViewById(R.id.etPopupY);
         spTestPoint = findViewById(R.id.spTestPoint);
 
         loadConfig();
@@ -112,6 +114,16 @@ public class MainActivity extends Activity {
                     AppLog.add("用户点击停止（知遥）");
                 } else {
                     saveConfig(false);
+                    // 用户点击时在前台直接拉起目标 App，避免 MIUI 后台启动确认弹窗
+                    if (cbAutoLaunch.isChecked()) {
+                        Intent target = getLaunchIntent(Config.TARGET_PACKAGE);
+                        if (target != null) {
+                            QishuiAccessibilityService.lastUserLaunchAt = System.currentTimeMillis();
+                            target.addFlags(Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                            startActivity(target);
+                            AppLog.add("用户点击启动，已打开汽水音乐");
+                        }
+                    }
                     QishuiAccessibilityService.requestStart(MainActivity.this);
                     AppLog.add("用户点击启动（知遥）");
                 }
@@ -134,6 +146,7 @@ public class MainActivity extends Activity {
                     Toast.makeText(MainActivity.this, "未找到汽水音乐", Toast.LENGTH_SHORT).show();
                     return;
                 }
+                i.addFlags(Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED | Intent.FLAG_ACTIVITY_SINGLE_TOP);
                 startActivity(i);
                 AppLog.add("手动打开汽水音乐");
             }
@@ -269,6 +282,8 @@ public class MainActivity extends Activity {
         etExitY.setText(fmt(Config.getFloat(this, Config.KEY_EXIT_Y, Config.DEF_EXIT_Y)));
         etLosslessX.setText(fmt(Config.getFloat(this, Config.KEY_LOSSLESS_X, Config.DEF_LOSSLESS_X)));
         etLosslessY.setText(fmt(Config.getFloat(this, Config.KEY_LOSSLESS_Y, Config.DEF_LOSSLESS_Y)));
+        etPopupX.setText(fmt(Config.getFloat(this, Config.KEY_POPUP_X, Config.DEF_POPUP_X)));
+        etPopupY.setText(fmt(Config.getFloat(this, Config.KEY_POPUP_Y, Config.DEF_POPUP_Y)));
     }
 
     private void saveConfig(boolean toastOnError) {
@@ -287,6 +302,8 @@ public class MainActivity extends Activity {
         Config.putFloat(this, Config.KEY_EXIT_Y, parseFloat(etExitY, Config.DEF_EXIT_Y));
         Config.putFloat(this, Config.KEY_LOSSLESS_X, parseFloat(etLosslessX, Config.DEF_LOSSLESS_X));
         Config.putFloat(this, Config.KEY_LOSSLESS_Y, parseFloat(etLosslessY, Config.DEF_LOSSLESS_Y));
+        Config.putFloat(this, Config.KEY_POPUP_X, parseFloat(etPopupX, Config.DEF_POPUP_X));
+        Config.putFloat(this, Config.KEY_POPUP_Y, parseFloat(etPopupY, Config.DEF_POPUP_Y));
         if (toastOnError) loadConfig();
     }
 
@@ -304,6 +321,10 @@ public class MainActivity extends Activity {
                 return new float[]{
                         Config.getFloat(this, Config.KEY_LOSSLESS_X, Config.DEF_LOSSLESS_X),
                         Config.getFloat(this, Config.KEY_LOSSLESS_Y, Config.DEF_LOSSLESS_Y)};
+            case 4:
+                return new float[]{
+                        Config.getFloat(this, Config.KEY_POPUP_X, Config.DEF_POPUP_X),
+                        Config.getFloat(this, Config.KEY_POPUP_Y, Config.DEF_POPUP_Y)};
             default:
                 return new float[]{
                         Config.getFloat(this, Config.KEY_READY_X, Config.DEF_READY_X),

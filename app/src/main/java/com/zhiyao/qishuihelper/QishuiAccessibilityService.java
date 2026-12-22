@@ -40,11 +40,14 @@ public class QishuiAccessibilityService extends AccessibilityService {
     private static final String[] KW_SKIP = {"跳过", "skip"};
     private static final String[] KW_READY = {"领取成功", "可领取奖励", "已可领取", "点击领取奖励"};
     private static final String[] KW_REWARD = {"领取奖励", "立即领取", "领取时长", "领取免费听", "免费领取"};
-    private static final String[] KW_ENTRY = {"免费听", "看广告", "领时长", "福利中心", "免费领VIP", "免费听VIP", "免费会员"};
+    private static final String[] KW_ENTRY = {"免费听", "看广告", "领时长", "福利中心", "免费领VIP", "免费听VIP", "免费会员", "去看视频", "全天免费听"};
     private static final String[] KW_LOSSLESS = {"明日无损", "无损音质", "享明日无损"};
     private static final String[] KW_EXIT = {"坚持退出", "暂不领取", "下次再说", "残忍拒绝"};
 
     private static final Pattern COUNTDOWN = Pattern.compile("(\\d+)\\s*秒后可领取");
+
+    /** MainActivity 在前台用户点击时拉起目标 App 的时间，服务据此跳过重复拉起 */
+    public static volatile long lastUserLaunchAt = 0L;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable tick = new Runnable() {
@@ -109,6 +112,8 @@ public class QishuiAccessibilityService extends AccessibilityService {
                 if (Config.getBoolean(QishuiAccessibilityService.this, Config.KEY_ENABLED, false)) {
                     stopRun("悬浮窗手动停止");
                 } else {
+                    // 悬浮窗点击时通常汽水音乐已在前台，避免服务再后台拉起触发确认弹窗
+                    lastUserLaunchAt = System.currentTimeMillis();
                     startRun();
                 }
             }
@@ -218,6 +223,7 @@ public class QishuiAccessibilityService extends AccessibilityService {
 
     private void ensureTargetForeground(boolean force) {
         long now = System.currentTimeMillis();
+        if (now - lastUserLaunchAt < 10000) return;
         if (!force && now - lastLaunchAt < 8000) return;
         if (Config.TARGET_PACKAGE.equals(lastPackage) && !force) return;
         if (!Config.getBoolean(this, Config.KEY_AUTO_LAUNCH, true)) return;
@@ -225,7 +231,8 @@ public class QishuiAccessibilityService extends AccessibilityService {
         try {
             Intent i = getPackageManager().getLaunchIntentForPackage(Config.TARGET_PACKAGE);
             if (i != null) {
-                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
+                        | Intent.FLAG_ACTIVITY_SINGLE_TOP);
                 startActivity(i);
                 AppLog.add("拉起汽水音乐 " + Config.TARGET_PACKAGE);
             } else {
@@ -344,6 +351,14 @@ public class QishuiAccessibilityService extends AccessibilityService {
             }
             if (isAdActivity() && state == S_LAUNCH) {
                 enterAd(now, "检测到广告页");
+                return;
+            }
+            // 混合渲染的「看视频全天免费听」弹窗读不到控件，用比例坐标兜底
+            if (state == S_ENTRY && isFreeListenDialog() && now - lastActionAt > 1800) {
+                tapRatio(Config.getFloat(this, Config.KEY_POPUP_X, Config.DEF_POPUP_X),
+                        Config.getFloat(this, Config.KEY_POPUP_Y, Config.DEF_POPUP_Y),
+                        "去看视频（弹窗兜底）");
+                enterAd(now, "免费听弹窗");
                 return;
             }
             if (now - lastProgressAt > 25000) {
@@ -561,6 +576,12 @@ public class QishuiAccessibilityService extends AccessibilityService {
     private boolean isAdActivity() {
         String a = lastActivity == null ? "" : lastActivity.toLowerCase(java.util.Locale.ROOT);
         return a.contains("excitingvideo") || a.contains("rewardvideo") || a.contains("adactivity");
+    }
+
+    private boolean isFreeListenDialog() {
+        String a = lastActivity == null ? "" : lastActivity.toLowerCase(java.util.Locale.ROOT);
+        return a.contains("sheetdialog") || a.contains("commercial") || a.contains("hybrid")
+                || a.contains("dialog");
     }
 
     private long elapsed(long now) {
