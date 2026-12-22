@@ -39,10 +39,13 @@ public final class Config {
     public static final String KEY_FREE_X = "free_x";
     public static final String KEY_FREE_Y = "free_y";
     public static final String KEY_EXP_CAPTURE = "exp_capture";
+    public static final String KEY_MIGRATED_V2 = "migrated_v2";
+    public static final String KEY_MIGRATED_V3 = "migrated_v3";
 
     // 参考 qishui-AutoJs6-assistant 在 1260x2800 上标定的比例坐标
     public static final float DEF_READY_X = 0.924f;
-    public static final float DEF_READY_Y = 0.073f;
+    // 真机 1080×2400 标定：胶囊中心 y≈144（0.060），开源 1260×2800 的 0.073 在本机偏低会点空
+    public static final float DEF_READY_Y = 0.060f;
     public static final float DEF_REWARD_X = 0.500f;
     public static final float DEF_REWARD_Y = 0.552f;
     public static final float DEF_EXIT_X = 0.500f;
@@ -57,6 +60,24 @@ public final class Config {
     public static final float DEF_FREE_Y = 0.815f;
 
     private Config() {}
+
+    /** 升级旧版默认参数（两段式点击间隔 700ms → 开源实测 2000ms） */
+    public static void migrate(Context c) {
+        SharedPreferences p = pref(c);
+        if (!p.getBoolean(KEY_MIGRATED_V2, false)) {
+            if (p.getInt(KEY_INTERVAL_MS, 700) == 700) {
+                p.edit().putInt(KEY_INTERVAL_MS, 2000).apply();
+            }
+            p.edit().putBoolean(KEY_MIGRATED_V2, true).apply();
+        }
+        if (p.getBoolean(KEY_MIGRATED_V3, false)) return;
+        // 本机 1080×2400 胶囊中心 y≈0.060，旧默认 0.073 会点到胶囊外
+        if (Math.abs(p.getFloat(KEY_READY_Y, -1f) - 0.073f) < 0.002f
+                || p.getFloat(KEY_READY_Y, -1f) < 0f) {
+            p.edit().putFloat(KEY_READY_Y, DEF_READY_Y).apply();
+        }
+        p.edit().putBoolean(KEY_MIGRATED_V3, true).apply();
+    }
 
     private static SharedPreferences pref(Context c) {
         return c.getApplicationContext().getSharedPreferences(PREF, Context.MODE_PRIVATE);
@@ -97,7 +118,7 @@ public final class Config {
                 .putInt(KEY_MAX_ADS, 20)
                 .putInt(KEY_WAIT_SEC, 24)
                 .putInt(KEY_TIMEOUT_SEC, 50)
-                .putInt(KEY_INTERVAL_MS, 700)
+                .putInt(KEY_INTERVAL_MS, 2000)
                 .putBoolean(KEY_AUTO_LAUNCH, true)
                 .putBoolean(KEY_CLICK_LOSSLESS, false)
                 .putBoolean(KEY_SHOW_FLOAT, true)

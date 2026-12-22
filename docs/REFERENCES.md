@@ -38,9 +38,12 @@
 | 找不到可见入口时固定坐标 `(0.774, 0.815)` 兜底 | `Config.KEY_FREE_X/Y`，连续 12s 无入口时自动兜底，可在高级坐标区调整 |
 | 启动后 1.5~2.5s 右上角盲点跳过开屏 `(0.88, 0.058)` | `process()` 中 `S_LAUNCH` 阶段盲点跳过 |
 | 每次坐标点击前 `currentPackage() !== APP_PACKAGE` 则拒绝 | `tapAutoRatio()` 包名安全锁 |
-| 连播奖励页仍停留 `ExcitingVideoActivity` 时盲点居中 `(0.5, 0.55)` | `handleAdByClock()` 中连播奖励区盲点 |
+| 连播奖励页处理 | 实测本机连播仍在同一 `ExcitingVideoActivity`，改为等待下一支「领取成功」，避免盲点 `(0.5,0.55)` 误触广告内容 |
 | 直播间「更多直播」→ 右上角退出 `(0.92, 0.065)` + 返回键兜底 | `s.live` 节点检测与右上角退出 |
 | 单支广告实测 18~23s，超时 50s 兜底点击 | 墙钟到达 `minWait()`（默认 24s）即领取，50s 仅兜底 |
-| 关键 Activity 与 SurfaceView 广告页无法读控件 | 状态机 + 墙钟计时，不依赖 OCR/NCC（原生 APK 无截屏权限） |
+| `inAd()` 只认 `ExcitingVideoActivity`，两段式点击间隔 2000ms | `isAdActivity()` 严格匹配 `excitingvideo/rewardvideo`；`isAdLoading()` 单独识别 `com.luna.biz.ad.view.container.AdActivity`，加载页**不执行任何领取点击**（否则会误开第三方应用）；`KEY_INTERVAL_MS` 默认 2000ms 并自动迁移旧配置 |
+| 坐标按比例复用，不同机型需重新实测 | 本机 1080×2400 实测胶囊中心 `y≈0.060`，开源 1260×2800 的 `0.073` 在本机点空，已修正并做配置迁移 |
+| 连播广告需要重置领取状态继续下一支 | 修复 `claiming` 标志在连播时不复位的 bug（否则只领一支就停）；连播时重置 `claiming=false` 并重新计时 |
+| 关键 Activity 与 SurfaceView 广告页无法读控件 | 墙钟计时 + 节点轮询 + 超时兜底；另实现可选的 MediaProjection NCC 实时检测（默认关闭，避免 HyperOS 授权关闭无障碍） |
 
 > 开源脚本使用 AutoJs6 的 `images.captureScreen()` 做 NCC 模板匹配来精确识别「领取成功」。本项目现已通过 `MediaProjection` 前台服务（`CaptureService`，`foregroundServiceType=mediaProjection`）取得截屏能力，在 `ScreenDetector` 中实现了同样的 **NCC + 位移搜索 + 连续两次命中判定**，模板 `res/raw/tpl_claim.png` 由本项目在真机 1080×2400 上自行裁剪并按屏幕比例缩放；未授权截屏时仍自动退回「墙钟计时 + 节点轮询 + 超时兜底」。

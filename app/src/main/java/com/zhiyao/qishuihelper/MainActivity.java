@@ -52,6 +52,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        AppLog.init(this);
+        Config.migrate(this);
         // Android 15 对 targetSdk 35 强制 edge-to-edge，显式恢复 Decor 适配系统栏
         if (Build.VERSION.SDK_INT >= 30) {
             getWindow().setDecorFitsSystemWindows(true);
@@ -402,7 +404,18 @@ public class MainActivity extends Activity {
         tvChipTarget.setText("汽水 " + (target ? "已安装 ✓" : "未安装 ✗"));
         tvChipRun.setText("自动领取 " + (on ? "运行中" : "停止"));
         btnToggle.setText(on ? "停止自动领取" : "启动自动领取");
-        findViewById(R.id.btnAccessibility).setVisibility(a11y ? View.GONE : View.VISIBLE);
+        Button btnA11y = findViewById(R.id.btnAccessibility);
+        btnA11y.setVisibility(a11y ? View.GONE : View.VISIBLE);
+        if (!a11y) {
+            boolean masterOff;
+            try {
+                masterOff = Settings.Secure.getInt(getContentResolver(),
+                        Settings.Secure.ACCESSIBILITY_ENABLED, 0) != 1;
+            } catch (Throwable t) {
+                masterOff = false;
+            }
+            btnA11y.setText(masterOff ? "无障碍总开关被系统关闭，点此恢复" : "开启无障碍权限");
+        }
         boolean overlayOk = canDrawOverlay();
         findViewById(R.id.btnOverlayPerm).setVisibility(overlayOk ? View.GONE : View.VISIBLE);
         Button btnCapture = findViewById(R.id.btnCapture);

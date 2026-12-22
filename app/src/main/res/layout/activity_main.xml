@@ -334,7 +334,7 @@
                         android:gravity="center_vertical"
                         android:inputType="number"
                         android:minHeight="42dp"
-                        android:text="700"
+                        android:text="2000"
                         android:textColor="@color/text_main"
                         android:textSize="14sp" />
                 </LinearLayout>
@@ -436,7 +436,7 @@
             <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:text="1) 右上角「领取成功 ✕」胶囊" android:textColor="@color/text_main" android:textSize="12sp" android:textStyle="bold" />
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:orientation="horizontal">
                 <EditText android:id="@+id/etReadyX" android:layout_width="0dp" android:layout_height="wrap_content" android:minHeight="42dp" android:background="@drawable/bg_field" android:gravity="center_vertical" android:layout_weight="1" android:inputType="numberDecimal" android:text="0.924" android:textSize="14sp" />
-                <EditText android:id="@+id/etReadyY" android:layout_width="0dp" android:layout_height="wrap_content" android:minHeight="42dp" android:background="@drawable/bg_field" android:gravity="center_vertical" android:layout_marginLeft="8dp" android:layout_weight="1" android:inputType="numberDecimal" android:text="0.073" android:textSize="14sp" />
+                <EditText android:id="@+id/etReadyY" android:layout_width="0dp" android:layout_height="wrap_content" android:minHeight="42dp" android:background="@drawable/bg_field" android:gravity="center_vertical" android:layout_marginLeft="8dp" android:layout_weight="1" android:inputType="numberDecimal" android:text="0.060" android:textSize="14sp" />
             </LinearLayout>
 
             <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="2) 弹窗「领取奖励」" android:textColor="@color/text_main" android:textSize="12sp" android:textStyle="bold" />

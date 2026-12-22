@@ -104,6 +104,7 @@ public class QishuiAccessibilityService extends AccessibilityService {
     @Override
     protected void onServiceConnected() {
         super.onServiceConnected();
+        AppLog.init(this);
         AppLog.add("无障碍服务已连接 · 署名：知遥（ZhiYao）");
         handler.removeCallbacks(tick);
         handler.postDelayed(tick, 600);
@@ -175,7 +176,11 @@ public class QishuiAccessibilityService extends AccessibilityService {
         if (event == null) return;
         if (event.getPackageName() != null) lastPackage = event.getPackageName().toString();
         if (!Config.TARGET_PACKAGE.equals(lastPackage)) return;
-        if (event.getClassName() != null) lastActivity = event.getClassName().toString();
+        // 只在窗口状态变化时记录 Activity/窗口类名；内容变化事件的 className 是 View 类，会污染判断
+        if (event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+                && event.getClassName() != null) {
+            lastActivity = event.getClassName().toString();
+        }
         if (!Config.getBoolean(this, Config.KEY_ENABLED, false)) return;
 
         int type = event.getEventType();
@@ -299,6 +304,20 @@ public class QishuiAccessibilityService extends AccessibilityService {
                 return;
             }
 
+            // 0) 开源脚本核心：以 Activity 变化判定广告页，进入即开始墙钟/NCC 等待
+            boolean inAdFlow = isAdActivity() || isAdLoading();
+            if (inAdFlow && state != S_AD && state != S_CLAIM) {
+                enterAd(now, "检测到广告页 " + lastActivity);
+                return;
+            }
+            if (!inAdFlow && (state == S_AD || state == S_CLAIM)
+                    && now - lastActionAt > 3000) {
+                // 已离开广告页：回到入口阶段，等待下一轮
+                state = S_ENTRY;
+                lastProgressAt = now;
+                AppLog.add("已离开广告页，回到入口阶段");
+            }
+
             // 1) 直播间误入：开源脚本用右上角退出 + 返回键兜底
             if (s.live != null && (state == S_AD || state == S_CLAIM)) {
                 tapAutoRatio(0.92f, 0.065f, "退出直播间");
@@ -337,6 +356,10 @@ public class QishuiAccessibilityService extends AccessibilityService {
 
             // 4) 广告等待 / 领取阶段
             if (state == S_AD || state == S_CLAIM) {
+                if (!isAdActivity()) {
+                    handleAdByClock(now, s);
+                    return;
+                }
                 if (ScreenDetector.isReady()) {
                     doClaim(now, "NCC 实时识别「领取成功」");
                     return;
@@ -441,6 +464,14 @@ public class QishuiAccessibilityService extends AccessibilityService {
             doClaim(now, "倒计时节点预计就绪");
             return;
         }
+        // 只在真正的激励视频页领取；AdActivity 是广告落地页，点中间会误开第三方应用
+        if (!isAdActivity()) {
+            if (now - lastLogAt > 5000) {
+                lastLogAt = now;
+                AppLog.add("广告加载页等待中 " + (elapsed / 1000) + "s（" + lastActivity + "）");
+            }
+            return;
+        }
         // 开源项目真机实测单支广告 18~23 秒，墙钟到达即领取，50s 仅作兜底
         if (elapsed >= minWait() * 1000L) {
             doClaim(now, "墙钟到达 " + minWait() + "s（实测广告时长）");
@@ -451,14 +482,15 @@ public class QishuiAccessibilityService extends AccessibilityService {
             return;
         }
         if (state == S_CLAIM && now - lastActionAt > 3500) {
-            // 领取后仍在广告页：开源脚本经验为连播奖励页，盲点居中领取区域
-            if (isAdActivity()) {
-                tapAutoRatio(0.50f, 0.55f, "连播奖励页居中领取区域");
+            // 领取后仍在激励视频页：等下一支出现「领取成功」，不盲点屏幕中间以免误触广告内容
+            if (isAdActivity() || isAdLoading()) {
+                // 关键：连播不会重新走 enterAd，必须手动清除 claiming 并重置计时
+                claiming = false;
                 state = S_AD;
                 adStartAt = now;
                 readyAt = 0L;
                 lastActionAt = now;
-                AppLog.add("检测到连播奖励页，已盲点居中领取区域");
+                AppLog.add("检测到连播广告，等待下一支领取成功");
             }
         } else if (now - lastLogAt > 5000) {
             lastLogAt = now;
@@ -483,7 +515,7 @@ public class QishuiAccessibilityService extends AccessibilityService {
         claiming = true;
         lastActionAt = now;
         lastProgressAt = now;
-        AppLog.add("尝试领取：" + reason);
+        AppLog.add("尝试领取：" + reason + "（页面 " + lastActivity + "，已等 " + (elapsed(now) / 1000) + "s）");
         tapAutoRatio(Config.getFloat(this, Config.KEY_READY_X, Config.DEF_READY_X),
                 Config.getFloat(this, Config.KEY_READY_Y, Config.DEF_READY_Y), "领取成功胶囊");
 
@@ -492,6 +524,7 @@ public class QishuiAccessibilityService extends AccessibilityService {
             @Override
             public void run() {
                 if (!Config.getBoolean(QishuiAccessibilityService.this, Config.KEY_ENABLED, false)) return;
+                if (!isAdActivity()) return;
                 tapAutoRatio(Config.getFloat(QishuiAccessibilityService.this, Config.KEY_REWARD_X, Config.DEF_REWARD_X),
                         Config.getFloat(QishuiAccessibilityService.this, Config.KEY_REWARD_Y, Config.DEF_REWARD_Y),
                         "领取奖励");
@@ -661,7 +694,14 @@ public class QishuiAccessibilityService extends AccessibilityService {
 
     private boolean isAdActivity() {
         String a = lastActivity == null ? "" : lastActivity.toLowerCase(java.util.Locale.ROOT);
-        return a.contains("excitingvideo") || a.contains("rewardvideo") || a.contains("adactivity");
+        // 只认激励视频广告页；com.luna.biz.ad.view.container.AdActivity 不是领奖页，不能算
+        return a.contains("excitingvideo") || a.contains("rewardvideo");
+    }
+
+    /** 广告加载容器页（还不是可领取的激励视频页） */
+    private boolean isAdLoading() {
+        String a = lastActivity == null ? "" : lastActivity.toLowerCase(java.util.Locale.ROOT);
+        return a.contains("ad.view.container") || a.contains("adactivity");
     }
 
     private boolean isFreeListenDialog() {
