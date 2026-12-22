@@ -76,6 +76,7 @@ public class QishuiAccessibilityService extends AccessibilityService {
     private volatile long lastLogAt = 0L;
     private volatile long lastScanAt = 0L;
     private volatile long lastFloatAt = 0L;
+    private volatile int popupTapCount = 0;
 
     public static final String ACTION_TEST_TAP = "com.zhiyao.qishuihelper.TEST_TAP";
     public static final String ACTION_SET_FLOAT = "com.zhiyao.qishuihelper.SET_FLOAT";
@@ -265,6 +266,7 @@ public class QishuiAccessibilityService extends AccessibilityService {
 
     private static final class Scan {
         AccessibilityNodeInfo skip, ready, reward, entry, lossless, exit;
+        AccessibilityNodeInfo freeListen, welfare, claimDuration, live;
         int countdownSec = -1;
         int nodeCount = 0;
     }
@@ -275,16 +277,25 @@ public class QishuiAccessibilityService extends AccessibilityService {
         try {
             AccessibilityNodeInfo root = getRootInActiveWindow();
             Scan s = new Scan();
-            if (root != null) {
-                collect(root, s, 0);
-            }
-            if (s.nodeCount == 0) {
-                // 广告页常见无控件情况：靠状态机与墙钟计时推进
-                handleAdByClock(now, s);
+            if (root != null) collect(root, s, 0);
+            // 包名安全锁：开源脚本共识——非汽水音乐前台不做任何坐标点击
+            if (!Config.TARGET_PACKAGE.equals(lastPackage)) {
+                if (state != S_LAUNCH && state != S_IDLE) {
+                    AppLog.add("包名安全锁：当前非汽水音乐前台，暂停点击");
+                    lastProgressAt = now;
+                }
                 return;
             }
 
-            // 1) 挽留弹窗（退出确认）
+            // 1) 直播间误入：开源脚本用右上角退出 + 返回键兜底
+            if (s.live != null && (state == S_AD || state == S_CLAIM)) {
+                tapAutoRatio(0.92f, 0.065f, "退出直播间");
+                state = S_ENTRY;
+                lastProgressAt = now;
+                return;
+            }
+
+            // 2) 挽留弹窗（退出确认）
             if (s.exit != null && (state == S_CLAIM || state == S_AD)) {
                 if (now - lastActionAt > 600) {
                     clickNode(s.exit, "坚持退出");
@@ -295,7 +306,7 @@ public class QishuiAccessibilityService extends AccessibilityService {
                 return;
             }
 
-            // 2) 开屏广告跳过
+            // 3) 开屏广告跳过：控件优先，启动后 1.5~2.5s 右上角盲点兜底
             if (s.skip != null && (state == S_LAUNCH || state == S_ENTRY)) {
                 if (now - lastActionAt > 600) {
                     clickNode(s.skip, "跳过开屏广告");
@@ -304,8 +315,15 @@ public class QishuiAccessibilityService extends AccessibilityService {
                 }
                 return;
             }
+            long sinceLaunch = now - lastLaunchAt;
+            if (state == S_LAUNCH && sinceLaunch >= 1500 && sinceLaunch <= 2500
+                    && now - lastActionAt > 1200) {
+                tapAutoRatio(0.88f, 0.058f, "开屏右上角跳过（盲点）");
+                lastActionAt = now;
+                return;
+            }
 
-            // 3) 广告等待 / 领取阶段
+            // 4) 广告等待 / 领取阶段
             if (state == S_AD || state == S_CLAIM) {
                 if (s.ready != null || s.countdownSec == 0) {
                     doClaim(now, s.ready != null ? "识别到「领取成功」" : "倒计时归零");
@@ -322,7 +340,11 @@ public class QishuiAccessibilityService extends AccessibilityService {
                 return;
             }
 
-            // 4) 主界面 / 活动弹窗阶段
+            // 5) 主界面 / 活动弹窗阶段
+            if (adsDone >= maxAds()) {
+                stopRun("已达到设定上限 " + maxAds() + " 支");
+                return;
+            }
             if (s.lossless != null && Config.getBoolean(this, Config.KEY_CLICK_LOSSLESS, false)) {
                 if (now - lastActionAt > 700) {
                     clickNode(s.lossless, "看视频享明日无损音质");
@@ -330,42 +352,52 @@ public class QishuiAccessibilityService extends AccessibilityService {
                     return;
                 }
             }
-            if (s.reward != null) {
-                if (now - lastActionAt > 700) {
-                    clickNode(s.reward, "领取奖励入口");
-                    enterAd(now, "奖励入口");
-                    return;
-                }
+            if (s.reward != null && now - lastActionAt > 700) {
+                clickNode(s.reward, "领取奖励入口");
+                enterAd(now, "奖励入口");
+                return;
             }
-            if (s.entry != null) {
-                if (adsDone >= maxAds()) {
-                    stopRun("已达到设定上限 " + maxAds() + " 支");
-                    return;
-                }
-                if (now - lastActionAt > 700) {
-                    String label = textOf(s.entry);
-                    clickNode(s.entry, "免费听入口「" + label + "」");
-                    enterAd(now, label);
-                    return;
-                }
+            // 状态确认：优先屏幕内可见的「免费听」按钮
+            if (s.freeListen != null && now - lastActionAt > 700) {
+                String label = textOf(s.freeListen);
+                clickNode(s.freeListen, "免费听入口「" + label + "」");
+                enterAd(now, label);
+                return;
             }
-            if (isAdActivity() && state == S_LAUNCH) {
+            if (s.entry != null && now - lastActionAt > 700) {
+                String label = textOf(s.entry);
+                clickNode(s.entry, "入口「" + label + "」");
+                enterAd(now, label);
+                return;
+            }
+            if (isAdActivity()) {
                 enterAd(now, "检测到广告页");
                 return;
             }
-            // 混合渲染的「看视频全天免费听」弹窗读不到控件，用比例坐标兜底
-            if (state == S_ENTRY && isFreeListenDialog() && now - lastActionAt > 1800) {
-                tapRatio(Config.getFloat(this, Config.KEY_POPUP_X, Config.DEF_POPUP_X),
+            // 混合渲染的「看视频全天免费听」弹窗：点「去看视频」；未进广告则关闭抽屉再试
+            if (isFreeListenDialog() && now - lastActionAt > 1800) {
+                tapAutoRatio(Config.getFloat(this, Config.KEY_POPUP_X, Config.DEF_POPUP_X),
                         Config.getFloat(this, Config.KEY_POPUP_Y, Config.DEF_POPUP_Y),
                         "去看视频（弹窗兜底）");
-                enterAd(now, "免费听弹窗");
+                state = S_ENTRY;
+                lastActionAt = now;
+                lastProgressAt = now;
+                popupTapCount++;
+                if (popupTapCount >= 2) {
+                    tapAutoRatio(0.93f, 0.604f, "关闭免费听抽屉");
+                    popupTapCount = 0;
+                }
                 return;
             }
-            if (now - lastProgressAt > 25000) {
+            // 连续 2 次找不到可见入口，使用开源脚本标定的固定坐标兜底
+            if (now - lastProgressAt > 12000) {
                 failStreak++;
-                AppLog.add("未找到领取入口，重试 " + failStreak + "/3");
+                AppLog.add("未找到可见入口，固定坐标兜底 " + failStreak + "/3");
+                tapAutoRatio(Config.getFloat(this, Config.KEY_FREE_X, Config.DEF_FREE_X),
+                        Config.getFloat(this, Config.KEY_FREE_Y, Config.DEF_FREE_Y),
+                        "免费听N天（固定坐标兜底）");
+                enterAd(now, "固定坐标兜底");
                 lastProgressAt = now;
-                ensureTargetForeground(true);
                 if (failStreak >= 3) stopRun("连续 3 次无法进入领取流程，请检查版本/坐标");
             }
         } finally {
@@ -388,17 +420,24 @@ public class QishuiAccessibilityService extends AccessibilityService {
             doClaim(now, "倒计时节点预计就绪");
             return;
         }
+        // 开源项目真机实测单支广告 18~23 秒，墙钟到达即领取，50s 仅作兜底
+        if (elapsed >= minWait() * 1000L) {
+            doClaim(now, "墙钟到达 " + minWait() + "s（实测广告时长）");
+            return;
+        }
         if (elapsed >= timeoutSec() * 1000L) {
             doClaim(now, "等待 " + timeoutSec() + "s 兜底点击");
             return;
         }
         if (state == S_CLAIM && now - lastActionAt > 3500) {
-            // 领取后仍在广告页：可能是连续下一支广告
+            // 领取后仍在广告页：开源脚本经验为连播奖励页，盲点居中领取区域
             if (isAdActivity()) {
+                tapAutoRatio(0.50f, 0.55f, "连播奖励页居中领取区域");
                 state = S_AD;
                 adStartAt = now;
                 readyAt = 0L;
-                AppLog.add("检测到连续广告，继续等待下一支");
+                lastActionAt = now;
+                AppLog.add("检测到连播奖励页，已盲点居中领取区域");
             }
         } else if (now - lastLogAt > 5000) {
             lastLogAt = now;
@@ -423,7 +462,7 @@ public class QishuiAccessibilityService extends AccessibilityService {
         lastActionAt = now;
         lastProgressAt = now;
         AppLog.add("尝试领取：" + reason);
-        tapRatio(Config.getFloat(this, Config.KEY_READY_X, Config.DEF_READY_X),
+        tapAutoRatio(Config.getFloat(this, Config.KEY_READY_X, Config.DEF_READY_X),
                 Config.getFloat(this, Config.KEY_READY_Y, Config.DEF_READY_Y), "领取成功胶囊");
 
         final long interval = intervalMs();
@@ -431,7 +470,7 @@ public class QishuiAccessibilityService extends AccessibilityService {
             @Override
             public void run() {
                 if (!Config.getBoolean(QishuiAccessibilityService.this, Config.KEY_ENABLED, false)) return;
-                tapRatio(Config.getFloat(QishuiAccessibilityService.this, Config.KEY_REWARD_X, Config.DEF_REWARD_X),
+                tapAutoRatio(Config.getFloat(QishuiAccessibilityService.this, Config.KEY_REWARD_X, Config.DEF_REWARD_X),
                         Config.getFloat(QishuiAccessibilityService.this, Config.KEY_REWARD_Y, Config.DEF_REWARD_Y),
                         "领取奖励");
             }
@@ -470,6 +509,18 @@ public class QishuiAccessibilityService extends AccessibilityService {
             if (containsAny(text, KW_READY)) s.ready = pick(s.ready, node);
             if (containsAny(text, KW_REWARD)) s.reward = pick(s.reward, node);
             if (containsAny(text, KW_ENTRY)) s.entry = pick(s.entry, node);
+            // 开源脚本经验：只认屏幕内、高度足够的「免费听」，跳过屏幕外重复节点
+            if (containsAny(text, new String[]{"免费听", "免费听VIP"})) {
+                Rect r = new Rect();
+                node.getBoundsInScreen(r);
+                if (r.top >= 0 && r.top < screenHeight() && r.bottom > 0
+                        && r.bottom <= screenHeight() && r.height() >= 30) {
+                    s.freeListen = pick(s.freeListen, node);
+                }
+            }
+            if (containsAny(text, new String[]{"福利"})) s.welfare = pick(s.welfare, node);
+            if (containsAny(text, new String[]{"领时长", "今日畅听"})) s.claimDuration = pick(s.claimDuration, node);
+            if (containsAny(text, new String[]{"更多直播"})) s.live = pick(s.live, node);
             if (containsAny(text, KW_LOSSLESS)) s.lossless = pick(s.lossless, node);
             if (containsAny(text, KW_EXIT)) s.exit = pick(s.exit, node);
             Matcher m = COUNTDOWN.matcher(text);
@@ -544,6 +595,15 @@ public class QishuiAccessibilityService extends AccessibilityService {
         return false;
     }
 
+    /** 自动点击：带包名安全锁，避免误触桌面或其他应用 */
+    private void tapAutoRatio(float rx, float ry, String tag) {
+        if (!Config.TARGET_PACKAGE.equals(lastPackage)) {
+            AppLog.add("安全锁拦截：" + tag + "（非汽水音乐前台）");
+            return;
+        }
+        tapRatio(rx, ry, tag);
+    }
+
     private void tapRatio(float rx, float ry, String tag) {
         DisplayMetrics dm = getResources().getDisplayMetrics();
         int x = (int) (dm.widthPixels * Config.clampRatio(rx));
@@ -571,6 +631,10 @@ public class QishuiAccessibilityService extends AccessibilityService {
         if (!ok) {
             AppLog.add("手势派发失败：" + tag + "（请检查无障碍「允许模拟点击」）");
         }
+    }
+
+    private int screenHeight() {
+        return getResources().getDisplayMetrics().heightPixels;
     }
 
     private boolean isAdActivity() {

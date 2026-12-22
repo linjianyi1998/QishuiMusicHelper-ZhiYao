@@ -33,7 +33,7 @@ public class MainActivity extends Activity {
     private EditText etMaxAds, etWaitSec, etTimeoutSec, etInterval;
     private CheckBox cbAutoLaunch, cbLossless;
     private EditText etReadyX, etReadyY, etRewardX, etRewardY;
-    private EditText etExitX, etExitY, etLosslessX, etLosslessY, etPopupX, etPopupY;
+    private EditText etExitX, etExitY, etLosslessX, etLosslessY, etPopupX, etPopupY, etFreeX, etFreeY;
     private Spinner spTestPoint;
 
     private boolean lastOverlayGranted = false;
@@ -80,6 +80,8 @@ public class MainActivity extends Activity {
         etLosslessY = findViewById(R.id.etLosslessY);
         etPopupX = findViewById(R.id.etPopupX);
         etPopupY = findViewById(R.id.etPopupY);
+        etFreeX = findViewById(R.id.etFreeX);
+        etFreeY = findViewById(R.id.etFreeY);
         spTestPoint = findViewById(R.id.spTestPoint);
 
         loadConfig();
@@ -284,6 +286,8 @@ public class MainActivity extends Activity {
         etLosslessY.setText(fmt(Config.getFloat(this, Config.KEY_LOSSLESS_Y, Config.DEF_LOSSLESS_Y)));
         etPopupX.setText(fmt(Config.getFloat(this, Config.KEY_POPUP_X, Config.DEF_POPUP_X)));
         etPopupY.setText(fmt(Config.getFloat(this, Config.KEY_POPUP_Y, Config.DEF_POPUP_Y)));
+        etFreeX.setText(fmt(Config.getFloat(this, Config.KEY_FREE_X, Config.DEF_FREE_X)));
+        etFreeY.setText(fmt(Config.getFloat(this, Config.KEY_FREE_Y, Config.DEF_FREE_Y)));
     }
 
     private void saveConfig(boolean toastOnError) {
@@ -304,6 +308,8 @@ public class MainActivity extends Activity {
         Config.putFloat(this, Config.KEY_LOSSLESS_Y, parseFloat(etLosslessY, Config.DEF_LOSSLESS_Y));
         Config.putFloat(this, Config.KEY_POPUP_X, parseFloat(etPopupX, Config.DEF_POPUP_X));
         Config.putFloat(this, Config.KEY_POPUP_Y, parseFloat(etPopupY, Config.DEF_POPUP_Y));
+        Config.putFloat(this, Config.KEY_FREE_X, parseFloat(etFreeX, Config.DEF_FREE_X));
+        Config.putFloat(this, Config.KEY_FREE_Y, parseFloat(etFreeY, Config.DEF_FREE_Y));
         if (toastOnError) loadConfig();
     }
 
@@ -325,6 +331,10 @@ public class MainActivity extends Activity {
                 return new float[]{
                         Config.getFloat(this, Config.KEY_POPUP_X, Config.DEF_POPUP_X),
                         Config.getFloat(this, Config.KEY_POPUP_Y, Config.DEF_POPUP_Y)};
+            case 5:
+                return new float[]{
+                        Config.getFloat(this, Config.KEY_FREE_X, Config.DEF_FREE_X),
+                        Config.getFloat(this, Config.KEY_FREE_Y, Config.DEF_FREE_Y)};
             default:
                 return new float[]{
                         Config.getFloat(this, Config.KEY_READY_X, Config.DEF_READY_X),

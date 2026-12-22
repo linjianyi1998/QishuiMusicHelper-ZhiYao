@@ -36,6 +36,8 @@ public final class Config {
     public static final String KEY_LOSSLESS_Y = "lossless_y";
     public static final String KEY_POPUP_X = "popup_x";
     public static final String KEY_POPUP_Y = "popup_y";
+    public static final String KEY_FREE_X = "free_x";
+    public static final String KEY_FREE_Y = "free_y";
 
     // 参考 qishui-AutoJs6-assistant 在 1260x2800 上标定的比例坐标
     public static final float DEF_READY_X = 0.924f;
@@ -49,6 +51,9 @@ public final class Config {
     // 「看视频全天免费听」弹窗的「去看视频」按钮（1080×2400 实测 y≈2150）
     public static final float DEF_POPUP_X = 0.500f;
     public static final float DEF_POPUP_Y = 0.896f;
+    // 播放页「免费听N天」固定兜底（开源脚本实测 975/1260, 2282/2800）
+    public static final float DEF_FREE_X = 0.774f;
+    public static final float DEF_FREE_Y = 0.815f;
 
     private Config() {}
 
@@ -105,6 +110,8 @@ public final class Config {
                 .putFloat(KEY_LOSSLESS_Y, DEF_LOSSLESS_Y)
                 .putFloat(KEY_POPUP_X, DEF_POPUP_X)
                 .putFloat(KEY_POPUP_Y, DEF_POPUP_Y)
+                .putFloat(KEY_FREE_X, DEF_FREE_X)
+                .putFloat(KEY_FREE_Y, DEF_FREE_Y)
                 .apply();
     }
 }
