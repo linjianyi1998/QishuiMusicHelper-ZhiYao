@@ -170,8 +170,15 @@ public class FloatingController {
                 ? panel.getWidth() : (int) (62 * dm.density) + 8;
         int h = (expanded && panel != null && panel.getHeight() > 0)
                 ? panel.getHeight() : (int) (62 * dm.density) + 8;
+        int statusBar = 0;
+        try {
+            int id = service.getResources().getIdentifier("status_bar_height", "dimen", "android");
+            if (id > 0) statusBar = service.getResources().getDimensionPixelSize(id);
+        } catch (Throwable ignored) {
+        }
+        if (statusBar <= 0) statusBar = (int) (28 * dm.density);
         lp.x = Math.max(4, Math.min(x, dm.widthPixels - w - 4));
-        lp.y = Math.max((int) (28 * dm.density), Math.min(y, dm.heightPixels - h - 4));
+        lp.y = Math.max(statusBar + 8, Math.min(y, dm.heightPixels - h - (int) (16 * dm.density)));
     }
 
     private void savePosition() {

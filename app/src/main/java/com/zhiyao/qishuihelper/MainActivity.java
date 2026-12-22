@@ -49,6 +49,10 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // Android 15 对 targetSdk 35 强制 edge-to-edge，显式恢复 Decor 适配系统栏
+        if (Build.VERSION.SDK_INT >= 30) {
+            getWindow().setDecorFitsSystemWindows(true);
+        }
         setContentView(R.layout.activity_main);
 
         tvChipA11y = findViewById(R.id.tvChipA11y);
