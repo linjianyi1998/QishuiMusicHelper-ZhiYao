@@ -8,12 +8,15 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.provider.Settings;
 import android.text.TextUtils;
+import android.util.DisplayMetrics;
 import android.view.View;
 import android.widget.Button;
 import android.widget.CheckBox;
+import android.widget.CompoundButton;
 import android.widget.EditText;
 import android.widget.ScrollView;
 import android.widget.Spinner;
+import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -22,15 +25,18 @@ import android.widget.Toast;
  */
 public class MainActivity extends Activity {
 
-    private TextView tvStatus, tvLog;
+    private TextView tvChipA11y, tvChipTarget, tvChipRun, tvLog, tvScreenInfo;
     private ScrollView logScroll;
     private Button btnToggle;
+    private Switch swFloat;
+    private View llAdvanced;
     private EditText etMaxAds, etWaitSec, etTimeoutSec, etInterval;
     private CheckBox cbAutoLaunch, cbLossless;
     private EditText etReadyX, etReadyY, etRewardX, etRewardY;
     private EditText etExitX, etExitY, etLosslessX, etLosslessY;
     private Spinner spTestPoint;
 
+    private boolean lastOverlayGranted = false;
     private final Handler handler = new Handler();
     private final Runnable statusRefresh = new Runnable() {
         @Override
@@ -45,10 +51,15 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
 
-        tvStatus = findViewById(R.id.tvStatus);
+        tvChipA11y = findViewById(R.id.tvChipA11y);
+        tvChipTarget = findViewById(R.id.tvChipTarget);
+        tvChipRun = findViewById(R.id.tvChipRun);
         tvLog = findViewById(R.id.tvLog);
+        tvScreenInfo = findViewById(R.id.tvScreenInfo);
         logScroll = findViewById(R.id.logScroll);
         btnToggle = findViewById(R.id.btnToggle);
+        swFloat = findViewById(R.id.swFloat);
+        llAdvanced = findViewById(R.id.llAdvanced);
         etMaxAds = findViewById(R.id.etMaxAds);
         etWaitSec = findViewById(R.id.etWaitSec);
         etTimeoutSec = findViewById(R.id.etTimeoutSec);
@@ -131,6 +142,39 @@ public class MainActivity extends Activity {
             }
         });
 
+        swFloat.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                Config.putBoolean(MainActivity.this, Config.KEY_SHOW_FLOAT, isChecked);
+                if (isChecked && !canDrawOverlay()) {
+                    Toast.makeText(MainActivity.this, "请先点「授权」开启悬浮窗权限", Toast.LENGTH_LONG).show();
+                    openOverlaySettings();
+                    return;
+                }
+                Intent i = new Intent(MainActivity.this, QishuiAccessibilityService.class);
+                i.setAction(QishuiAccessibilityService.ACTION_SET_FLOAT);
+                i.putExtra("show", isChecked);
+                startService(i);
+                AppLog.add(isChecked ? "已开启悬浮窗" : "已关闭悬浮窗");
+            }
+        });
+
+        findViewById(R.id.btnOverlayPerm).setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                openOverlaySettings();
+            }
+        });
+
+        findViewById(R.id.btnAdvanced).setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                boolean show = llAdvanced.getVisibility() != View.VISIBLE;
+                llAdvanced.setVisibility(show ? View.VISIBLE : View.GONE);
+                ((Button) v).setText(show ? "收起坐标设置" : "高级坐标设置");
+            }
+        });
+
         findViewById(R.id.btnSave).setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -177,13 +221,22 @@ public class MainActivity extends Activity {
         });
 
         handler.post(statusRefresh);
-        AppLog.add("汽水音乐免费听助手 v1.0.0 已就绪 · 署名：知遥");
+        AppLog.add("汽水音乐免费听助手 v1.1.0 已就绪 · 署名：知遥");
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         refreshStatus();
+        boolean granted = canDrawOverlay();
+        if (granted && !lastOverlayGranted && swFloat.isChecked()) {
+            Intent i = new Intent(this, QishuiAccessibilityService.class);
+            i.setAction(QishuiAccessibilityService.ACTION_SET_FLOAT);
+            i.putExtra("show", true);
+            startService(i);
+            AppLog.add("悬浮窗权限已授予，正在显示悬浮窗");
+        }
+        lastOverlayGranted = granted;
     }
 
     @Override
@@ -200,6 +253,10 @@ public class MainActivity extends Activity {
         etInterval.setText(String.valueOf(Config.getInt(this, Config.KEY_INTERVAL_MS, 700)));
         cbAutoLaunch.setChecked(Config.getBoolean(this, Config.KEY_AUTO_LAUNCH, true));
         cbLossless.setChecked(Config.getBoolean(this, Config.KEY_CLICK_LOSSLESS, false));
+        swFloat.setChecked(Config.getBoolean(this, Config.KEY_SHOW_FLOAT, true));
+        DisplayMetrics dm = getResources().getDisplayMetrics();
+        tvScreenInfo.setText("当前屏幕 " + dm.widthPixels + "×" + dm.heightPixels
+                + "，默认参考 1260×2800 实测比例；能识别控件时不使用坐标。");
         etReadyX.setText(fmt(Config.getFloat(this, Config.KEY_READY_X, Config.DEF_READY_X)));
         etReadyY.setText(fmt(Config.getFloat(this, Config.KEY_READY_Y, Config.DEF_READY_Y)));
         etRewardX.setText(fmt(Config.getFloat(this, Config.KEY_REWARD_X, Config.DEF_REWARD_X)));
@@ -217,6 +274,7 @@ public class MainActivity extends Activity {
         Config.putInt(this, Config.KEY_INTERVAL_MS, parseInt(etInterval, 700, 200, 3000));
         Config.putBoolean(this, Config.KEY_AUTO_LAUNCH, cbAutoLaunch.isChecked());
         Config.putBoolean(this, Config.KEY_CLICK_LOSSLESS, cbLossless.isChecked());
+        Config.putBoolean(this, Config.KEY_SHOW_FLOAT, swFloat.isChecked());
         Config.putFloat(this, Config.KEY_READY_X, parseFloat(etReadyX, Config.DEF_READY_X));
         Config.putFloat(this, Config.KEY_READY_Y, parseFloat(etReadyY, Config.DEF_READY_Y));
         Config.putFloat(this, Config.KEY_REWARD_X, parseFloat(etRewardX, Config.DEF_REWARD_X));
@@ -253,12 +311,13 @@ public class MainActivity extends Activity {
         boolean a11y = isAccessibilityEnabled();
         boolean target = getLaunchIntent(Config.TARGET_PACKAGE) != null;
         boolean on = Config.getBoolean(this, Config.KEY_ENABLED, false);
-        String s = "无障碍服务：" + (a11y ? "已开启 ✓" : "未开启 ✗")
-                + "　｜　汽水音乐：" + (target ? "已安装 ✓" : "未安装 ✗")
-                + "　｜　自动领取：" + (on ? "运行中" : "停止");
-        tvStatus.setText(s);
+        tvChipA11y.setText("无障碍 " + (a11y ? "已开启 ✓" : "未开启 ✗"));
+        tvChipTarget.setText("汽水 " + (target ? "已安装 ✓" : "未安装 ✗"));
+        tvChipRun.setText("自动领取 " + (on ? "运行中" : "停止"));
         btnToggle.setText(on ? "停止自动领取" : "启动自动领取");
         findViewById(R.id.btnAccessibility).setVisibility(a11y ? View.GONE : View.VISIBLE);
+        boolean overlayOk = canDrawOverlay();
+        findViewById(R.id.btnOverlayPerm).setVisibility(overlayOk ? View.GONE : View.VISIBLE);
     }
 
     private boolean isAccessibilityEnabled() {
@@ -277,6 +336,22 @@ public class MainActivity extends Activity {
         } catch (Throwable ignored) {
         }
         return false;
+    }
+
+    private boolean canDrawOverlay() {
+        if (Build.VERSION.SDK_INT < 23) return true;
+        return Settings.canDrawOverlays(this);
+    }
+
+    private void openOverlaySettings() {
+        try {
+            Intent i = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:" + getPackageName()));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+        } catch (Throwable t) {
+            Toast.makeText(this, "无法打开悬浮窗设置：" + t.getMessage(), Toast.LENGTH_SHORT).show();
+        }
     }
 
     private void openAccessibilitySettings() {

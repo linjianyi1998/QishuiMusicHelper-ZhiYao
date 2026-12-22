@@ -20,6 +20,11 @@ public final class Config {
     public static final String KEY_INTERVAL_MS = "interval_ms";
     public static final String KEY_AUTO_LAUNCH = "auto_launch";
     public static final String KEY_CLICK_LOSSLESS = "click_lossless";
+    public static final String KEY_SHOW_FLOAT = "show_float";
+    public static final String KEY_FLOAT_X = "float_x";
+    public static final String KEY_FLOAT_Y = "float_y";
+    public static final float DEF_FLOAT_X = 0.06f;
+    public static final float DEF_FLOAT_Y = 0.52f;
 
     public static final String KEY_READY_X = "ready_x";
     public static final String KEY_READY_Y = "ready_y";
@@ -84,6 +89,7 @@ public final class Config {
                 .putInt(KEY_INTERVAL_MS, 700)
                 .putBoolean(KEY_AUTO_LAUNCH, true)
                 .putBoolean(KEY_CLICK_LOSSLESS, false)
+                .putBoolean(KEY_SHOW_FLOAT, true)
                 .putFloat(KEY_READY_X, DEF_READY_X)
                 .putFloat(KEY_READY_Y, DEF_READY_Y)
                 .putFloat(KEY_REWARD_X, DEF_REWARD_X)

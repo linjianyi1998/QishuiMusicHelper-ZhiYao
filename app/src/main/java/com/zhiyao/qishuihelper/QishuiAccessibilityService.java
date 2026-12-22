@@ -72,15 +72,27 @@ public class QishuiAccessibilityService extends AccessibilityService {
     private volatile long lastProgressAt = 0L;
     private volatile long lastLogAt = 0L;
     private volatile long lastScanAt = 0L;
+    private volatile long lastFloatAt = 0L;
 
     public static final String ACTION_TEST_TAP = "com.zhiyao.qishuihelper.TEST_TAP";
+    public static final String ACTION_SET_FLOAT = "com.zhiyao.qishuihelper.SET_FLOAT";
+
+    private FloatingController floating;
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        if (intent != null && ACTION_TEST_TAP.equals(intent.getAction())) {
-            float x = intent.getFloatExtra("x", 0.5f);
-            float y = intent.getFloatExtra("y", 0.5f);
-            tapRatio(x, y, "测试点击");
+        if (intent != null) {
+            if (ACTION_TEST_TAP.equals(intent.getAction())) {
+                float x = intent.getFloatExtra("x", 0.5f);
+                float y = intent.getFloatExtra("y", 0.5f);
+                tapRatio(x, y, "测试点击");
+            } else if (ACTION_SET_FLOAT.equals(intent.getAction())) {
+                boolean show = intent.getBooleanExtra("show", true);
+                Config.putBoolean(this, Config.KEY_SHOW_FLOAT, show);
+                if (floating != null) {
+                    if (show) floating.show(); else floating.hide();
+                }
+            }
         }
         return START_STICKY;
     }
@@ -91,10 +103,51 @@ public class QishuiAccessibilityService extends AccessibilityService {
         AppLog.add("无障碍服务已连接 · 署名：知遥（ZhiYao）");
         handler.removeCallbacks(tick);
         handler.postDelayed(tick, 600);
+        floating = new FloatingController(this, new FloatingController.Callback() {
+            @Override
+            public void onToggle() {
+                if (Config.getBoolean(QishuiAccessibilityService.this, Config.KEY_ENABLED, false)) {
+                    stopRun("悬浮窗手动停止");
+                } else {
+                    startRun();
+                }
+            }
+
+            @Override
+            public boolean isRunning() {
+                return Config.getBoolean(QishuiAccessibilityService.this, Config.KEY_ENABLED, false)
+                        && state != S_IDLE;
+            }
+
+            @Override
+            public int getAdsDone() {
+                return adsDone;
+            }
+
+            @Override
+            public String getStatusText() {
+                switch (state) {
+                    case S_LAUNCH:
+                        return "拉起汽水音乐";
+                    case S_ENTRY:
+                        return "寻找免费听入口";
+                    case S_AD:
+                        long sec = adStartAt == 0 ? 0 : (System.currentTimeMillis() - adStartAt) / 1000;
+                        return "广告等待 " + sec + "s";
+                    case S_CLAIM:
+                        return "领取中";
+                    case S_DONE:
+                        return "已达上限";
+                    default:
+                        return "待命";
+                }
+            }
+        });
+        if (Config.getBoolean(this, Config.KEY_SHOW_FLOAT, true)) floating.show();
         if (Config.getBoolean(this, Config.KEY_ENABLED, false)) {
             startRun();
         } else {
-            AppLog.add("待命：在应用主界面点「启动自动领取」开始");
+            AppLog.add("待命：点「启动自动领取」或悬浮窗开始");
         }
     }
 
@@ -102,8 +155,13 @@ public class QishuiAccessibilityService extends AccessibilityService {
     public boolean onUnbind(Intent intent) {
         handler.removeCallbacks(tick);
         handler.removeCallbacksAndMessages(null);
+        if (floating != null) floating.hide();
         AppLog.add("无障碍服务已断开（系统回收或用户在设置中关闭）");
         return super.onUnbind(intent);
+    }
+
+    private void refreshFloat() {
+        if (floating != null) floating.refresh();
     }
 
     @Override
@@ -147,6 +205,7 @@ public class QishuiAccessibilityService extends AccessibilityService {
         AppLog.add("=== 启动自动领取（最多 "
                 + Config.getInt(this, Config.KEY_MAX_ADS, 20) + " 支广告）===");
         ensureTargetForeground(true);
+        refreshFloat();
     }
 
     private void stopRun(String reason) {
@@ -154,6 +213,7 @@ public class QishuiAccessibilityService extends AccessibilityService {
         claiming = false;
         Config.putBoolean(this, Config.KEY_ENABLED, false);
         AppLog.add("已停止：" + reason + "（本次完成 " + adsDone + " 支）");
+        refreshFloat();
     }
 
     private void ensureTargetForeground(boolean force) {
@@ -188,6 +248,10 @@ public class QishuiAccessibilityService extends AccessibilityService {
         long now = System.currentTimeMillis();
         if (state == S_LAUNCH && now - lastLaunchAt > 5000) {
             ensureTargetForeground(false);
+        }
+        if (now - lastFloatAt > 1200) {
+            lastFloatAt = now;
+            refreshFloat();
         }
         process(now);
     }
@@ -335,6 +399,7 @@ public class QishuiAccessibilityService extends AccessibilityService {
         lastActionAt = now;
         lastProgressAt = now;
         AppLog.add("进入广告流程（" + from + "）");
+        refreshFloat();
     }
 
     private void doClaim(long now, String reason) {
@@ -366,6 +431,7 @@ public class QishuiAccessibilityService extends AccessibilityService {
                 lastProgressAt = System.currentTimeMillis();
                 adsDone++;
                 AppLog.add("已执行领取动作，累计 " + adsDone + " / " + maxAds());
+                refreshFloat();
                 if (adsDone >= maxAds()) {
                     handler.postDelayed(new Runnable() {
                         @Override

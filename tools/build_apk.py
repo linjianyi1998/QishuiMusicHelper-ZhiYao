@@ -31,7 +31,7 @@ PLATFORM = os.environ.get("ANDROID_PLATFORM") or "android-35"
 
 BT = os.path.join(SDK, "build-tools", BT_VER)
 ANDROID_JAR = os.path.join(SDK, "platforms", PLATFORM, "android.jar")
-APK_NAME = "QishuiMusicHelper-v1.0.0-ZhiYao.apk"
+APK_NAME = "QishuiMusicHelper-v1.1.0-ZhiYao.apk"
 FINAL_APK = os.path.join(DIST, APK_NAME)
 # 固定本地签名证书（不入库），保证后续重建仍可覆盖安装
 KEYSTORE = os.path.join(ROOT, "tools", "zhiyao-release.jks")
@@ -95,7 +95,7 @@ def main():
     run([aapt2, "link", "-o", base_apk, "-I", ANDROID_JAR,
          "--manifest", os.path.join(staged_app, "AndroidManifest.xml"),
          "--java", gen, "--min-sdk-version", "24", "--target-sdk-version", "35",
-         "--version-code", "1", "--version-name", "1.0.0", flata], "aapt2 link", stage)
+         "--version-code", "2", "--version-name", "1.1.0", flata], "aapt2 link", stage)
 
     # 3) javac
     java_files = glob.glob(os.path.join(staged_app, "java", "**", "*.java"), recursive=True)
