@@ -325,6 +325,10 @@ public class QishuiAccessibilityService extends AccessibilityService {
 
             // 4) 广告等待 / 领取阶段
             if (state == S_AD || state == S_CLAIM) {
+                if (ScreenDetector.isReady()) {
+                    doClaim(now, "NCC 实时识别「领取成功」");
+                    return;
+                }
                 if (s.ready != null || s.countdownSec == 0) {
                     doClaim(now, s.ready != null ? "识别到「领取成功」" : "倒计时归零");
                     return;
@@ -408,6 +412,11 @@ public class QishuiAccessibilityService extends AccessibilityService {
     private void handleAdByClock(long now, Scan s) {
         if (state != S_AD && state != S_CLAIM) return;
         long elapsed = elapsed(now);
+        if (ScreenDetector.isReady()) {
+            doClaim(now, "NCC 实时识别「领取成功」score="
+                    + String.format(java.util.Locale.US, "%.3f", ScreenDetector.lastScore()));
+            return;
+        }
         if (s != null && s.ready != null) {
             doClaim(now, "识别到「领取成功」");
             return;
@@ -446,6 +455,7 @@ public class QishuiAccessibilityService extends AccessibilityService {
     }
 
     private void enterAd(long now, String from) {
+        ScreenDetector.reset();
         state = S_AD;
         adStartAt = now;
         readyAt = 0L;

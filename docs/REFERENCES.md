@@ -43,4 +43,4 @@
 | 单支广告实测 18~23s，超时 50s 兜底点击 | 墙钟到达 `minWait()`（默认 24s）即领取，50s 仅兜底 |
 | 关键 Activity 与 SurfaceView 广告页无法读控件 | 状态机 + 墙钟计时，不依赖 OCR/NCC（原生 APK 无截屏权限） |
 
-> 开源脚本使用 AutoJs6 的 `images.captureScreen()` 做 NCC 模板匹配来精确识别「领取成功」；原生无障碍服务没有截屏能力，因此本项目用「墙钟计时 + 节点轮询 + 超时兜底」达到同等效果。
+> 开源脚本使用 AutoJs6 的 `images.captureScreen()` 做 NCC 模板匹配来精确识别「领取成功」。本项目现已通过 `MediaProjection` 前台服务（`CaptureService`，`foregroundServiceType=mediaProjection`）取得截屏能力，在 `ScreenDetector` 中实现了同样的 **NCC + 位移搜索 + 连续两次命中判定**，模板 `res/raw/tpl_claim.png` 由本项目在真机 1080×2400 上自行裁剪并按屏幕比例缩放；未授权截屏时仍自动退回「墙钟计时 + 节点轮询 + 超时兜底」。

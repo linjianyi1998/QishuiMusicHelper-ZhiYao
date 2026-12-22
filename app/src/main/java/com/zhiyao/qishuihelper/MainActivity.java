@@ -2,6 +2,7 @@ package com.zhiyao.qishuihelper;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.media.projection.MediaProjectionManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -36,6 +37,7 @@ public class MainActivity extends Activity {
     private EditText etExitX, etExitY, etLosslessX, etLosslessY, etPopupX, etPopupY, etFreeX, etFreeY;
     private Spinner spTestPoint;
 
+    private static final int REQ_CAPTURE = 1001;
     private boolean lastOverlayGranted = false;
     private final Handler handler = new Handler();
     private final Runnable statusRefresh = new Runnable() {
@@ -185,6 +187,28 @@ public class MainActivity extends Activity {
             }
         });
 
+        findViewById(R.id.btnCapture).setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (ScreenDetector.isRunning()) {
+                    CaptureService.stopCapture(MainActivity.this);
+                    AppLog.add("已关闭实时检测");
+                } else {
+                    MediaProjectionManager mpm = (MediaProjectionManager) getSystemService(MEDIA_PROJECTION_SERVICE);
+                    if (mpm == null) {
+                        Toast.makeText(MainActivity.this, "当前设备不支持截屏授权", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    try {
+                        startActivityForResult(mpm.createScreenCaptureIntent(), REQ_CAPTURE);
+                    } catch (Throwable t) {
+                        Toast.makeText(MainActivity.this, "无法申请截屏：" + t.getMessage(), Toast.LENGTH_LONG).show();
+                    }
+                }
+                refreshStatus();
+            }
+        });
+
         findViewById(R.id.btnAdvanced).setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -241,6 +265,20 @@ public class MainActivity extends Activity {
 
         handler.post(statusRefresh);
         AppLog.add("汽水音乐免费听助手 v1.1.0 已就绪 · 署名：知遥");
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_CAPTURE) {
+            if (resultCode == RESULT_OK && data != null) {
+                CaptureService.submitProjection(this, resultCode, data);
+                Toast.makeText(this, "实时检测已授权，出现「领取成功」即点", Toast.LENGTH_LONG).show();
+            } else {
+                Toast.makeText(this, "未授权截屏，仍按墙钟计时领取", Toast.LENGTH_SHORT).show();
+            }
+            refreshStatus();
+        }
     }
 
     @Override
@@ -353,6 +391,10 @@ public class MainActivity extends Activity {
         findViewById(R.id.btnAccessibility).setVisibility(a11y ? View.GONE : View.VISIBLE);
         boolean overlayOk = canDrawOverlay();
         findViewById(R.id.btnOverlayPerm).setVisibility(overlayOk ? View.GONE : View.VISIBLE);
+        Button btnCapture = findViewById(R.id.btnCapture);
+        btnCapture.setText(ScreenDetector.isRunning()
+                ? "关闭实时检测（" + ScreenDetector.statusText() + "）"
+                : "开启实时检测（领取成功出现即点）");
     }
 
     private boolean isAccessibilityEnabled() {

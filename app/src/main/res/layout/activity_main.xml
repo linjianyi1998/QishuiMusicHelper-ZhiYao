@@ -207,6 +207,16 @@
                     android:layout_height="wrap_content"
                     android:checked="true" />
             </LinearLayout>
+
+            <Button
+                android:id="@+id/btnCapture"
+                android:layout_width="match_parent"
+                android:layout_height="40dp"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/bg_btn_secondary"
+                android:text="开启实时检测（领取成功出现即点）"
+                android:textColor="@color/accent_dark"
+                android:textSize="12sp" />
         </LinearLayout>
 
         <!-- 运行参数 -->
